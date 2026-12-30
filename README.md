@@ -2,12 +2,25 @@
 
 A personal CV builder with an MCP server. Paper Heron keeps one master CV, and for each job it helps make a CV and cover letter tailored to that job. Claude does the tailoring through MCP tools; a person reviews and approves every CV, and sends every application themselves.
 
-> **Status: planning.** Nothing is built yet. This README describes the proposed architecture. Choices marked *open* are not decided.
+> **Status: planning (30 Dec 2026).** The repo holds only this README. No app code, database or deployment exists yet. Everything below is the proposed design and the build plan. Choices marked *open* are not decided.
+
+## Where it stands now
+
+| Item | State |
+| --- | --- |
+| Repo | Created on GitHub (`damithch/Paper-Heron`), currently **public**, one commit with this README |
+| App code | Not started |
+| Neon project | Not created |
+| Vercel project | Not created |
+| Architecture | Designed (this README) |
+| ATS check and score | Designed (see [ATS check and score](#ats-check-and-score)) |
+| Next step | Phase 1: Next.js app, Neon project, tables, and the master CV import |
 
 ## Goals
 
 - **FlowCV-quality layouts:** A4, margins set in millimetres, clean templates.
 - **A hard page limit:** a CV never spills onto page three. The page count is checked on every render.
+- **ATS-friendly by default:** every CV has a clean text layer, one reading order and plain section headings, and gets a parse check and a 0 to 100 match score against the job before it reaches review.
 - **Truthful tailoring:** Claude picks and rewords lines from the master CV. It does not invent experience, numbers or skills.
 - **Human in the loop:** every tailored CV and letter is a draft until it is approved on the review screen. Nothing applies to a job automatically.
 - **Free tiers only:** the whole system should run at no monthly cost.
@@ -21,7 +34,8 @@ Paper Heron is **one Next.js app on Vercel**. That one app holds:
 | Job queue API | `/api/jobs` | Takes jobs in (from Loft, a pasted ad, or later from Nosy Pigeon) and reports their status |
 | MCP server | `/api/mcp` | The tools Claude uses to read jobs and the master CV, save picks and render PDFs. OAuth sign-in, owner only |
 | Editor and review | web UI | Edit the master CV with a live A4 preview; review, edit and approve tailored CVs |
-| PDF renderer | serverless function | Headless Chromium prints the same React template the preview shows, then counts pages |
+| PDF renderer | serverless function | Headless Chromium prints the same React template the preview shows, then counts pages and runs the parse check |
+| ATS scorer | server module | Compares the job's terms with the tailored CV and returns the match score and the found and not-found lists |
 
 Storage:
 
@@ -41,6 +55,7 @@ flowchart LR
         MCP[MCP server<br/>/api/mcp - OAuth]
         ED[Editor + review]
         PDF[PDF renderer<br/>Chromium, A4, page check]
+        ATS[ATS scorer<br/>parse check + match score]
     end
 
     CLAUDE[Claude<br/>reads, picks, rewords,<br/>writes letter]
@@ -61,6 +76,8 @@ flowchart LR
     CLAUDE <-- MCP tool calls --> MCP
     Q <--> MCP
     MCP -- render_cv --> PDF
+    MCP -- score_cv --> ATS
+    PDF --> ATS
     ED <--> PDF
 
     PH <-- SQL --> DB
@@ -75,15 +92,16 @@ Dashed lines are later or still undecided.
 
 1. **A job enters the queue.** Tap *Make CV* on a Loft card, or paste an ad into Paper Heron. The queue row carries the Nosy Pigeon fingerprint (`fp`), title, company, link and ad text.
 2. **Claude is asked to work the queue.** For example: "make CVs for my queue". Claude calls `list_jobs` and takes the jobs one at a time.
-3. **Claude reads both sides.** `get_job` returns the ad; `get_master_cv` returns every entry and bullet with its id, tags, priority, and short and long wording.
-4. **Claude picks and rewords.** `save_tailored_cv` sends entry and bullet ids, a new summary and any reworded lines. The server rejects ids that don't exist, keeps the original next to every rewording, and warns when a rewording adds a number or skill that isn't in the original.
-5. **The renderer checks the pages.** `render_cv` prints the A4 PDF, counts the pages, trims in a fixed order until it fits, and reports what it cut.
-6. **Claude writes the letter.** `save_cover_letter` stores copy-ready text and a matching PDF. `mark_ready` sets the job to ready and sends the Telegram ping.
-7. **Review and decide.** The review screen highlights every reworded line against its original. Edit, approve or skip. Applying is done by hand, outside this system.
+3. **Claude reads both sides.** `get_job` returns the ad, and Claude saves its terms with `save_job_requirements` (must-have or nice-to-have, kind, the ad's exact phrase). `get_master_cv` returns every entry and bullet with its id, skill tags, priority, and short and long wording.
+4. **Claude picks and rewords.** `save_tailored_cv` sends entry and bullet ids, a new summary and any reworded lines. The server rejects ids that don't exist, keeps the original next to every rewording, warns when a rewording adds a number that isn't in the original, and refuses a skill that the master CV has no evidence for.
+5. **The renderer checks the pages and the parsing.** `render_cv` prints the A4 PDF, counts the pages, trims in a fixed order until it fits, runs the parse check, and reports what it cut.
+6. **Claude scores and fixes.** `score_cv` returns the match score, each term's status and the gaps. If a term you have evidence for is missing, Claude adds it in the ad's wording and goes back to step 4. Two rounds at most.
+7. **Claude writes the letter.** `save_cover_letter` stores copy-ready text and a matching PDF. `mark_ready` sets the job to ready, with its score, and sends the Telegram ping.
+8. **Review and decide.** The review screen highlights every reworded line against its original and shows the score, the found and not-found terms and any gaps. Edit, approve or skip. Applying is done by hand, outside this system.
 
 ## Data model
 
-The master CV is one [JSON Resume](https://jsonresume.org/) document with a stable id on every entry and bullet, so tailored CVs can point at them. Every save creates a new version and keeps the old one.
+The master CV is one [JSON Resume](https://jsonresume.org/) document with a stable id and skill tags on every entry and bullet, so tailored CVs can point at them and the scorer can find evidence for each skill. Every save creates a new version and keeps the old one.
 
 | Table | Purpose | Main columns |
 | --- | --- | --- |
@@ -94,12 +112,15 @@ The master CV is one [JSON Resume](https://jsonresume.org/) document with a stab
 | `cover_letters` | The letter for a job | `id`, `job_id`, `body`, `pdf_path`, `state` |
 | `events` | Audit log | `id`, `at`, `actor` (claude / owner / check), `job_id`, `action`, `detail` |
 | `settings` | Small key/value notes | `key`, `value` |
+| `job_terms` | The terms taken from each ad | `id`, `job_id`, `phrase`, `skill`, `importance` (must / nice), `kind` |
+| `skill_aliases` | Spellings that mean the same skill, or a related one | `skill`, `alias`, `relation` (same / related), `approved` |
+| `cv_scores` | The ATS result for each tailored CV | `id`, `cv_id`, `parse_ok`, `parse_report`, `score`, `parts`, `terms`, `warnings`, `created_at` |
 
 Job `status`: `queued` → `working` → `ready` → `approved` / `skipped` / `failed`.
 
 ## MCP tools
 
-Twelve tools. None of them can send email or apply for a job, and approving a CV is not a tool: only the owner can approve, on the review screen.
+Fourteen tools. None of them can send email or apply for a job, and approving a CV is not a tool: only the owner can approve, on the review screen.
 
 | Tool | Input | Output |
 | --- | --- | --- |
@@ -109,10 +130,12 @@ Twelve tools. None of them can send email or apply for a job, and approving a CV
 | `list_jobs` | `status` (default `queued`) | Jobs with id, title, company, link, queued time |
 | `get_job` | `job_id` | Title, company, link, ad text, Pigeon fit and skills if known |
 | `add_job` | Link or pasted ad, title, company | `job_id` |
-| `save_tailored_cv` | `job_id`, template, summary, picks, rewrites, skills | `cv_id` plus warnings (unknown ids, new numbers or skills) |
-| `render_cv` | `cv_id` or master, template, max pages | PDF link, page count, what was trimmed, fits yes/no |
+| `save_job_requirements` | `job_id`, terms (phrase, must / nice, kind) | Saved terms, each mapped to a skill where the alias list knows it |
+| `save_tailored_cv` | `job_id`, template, summary, picks, rewrites, skills | `cv_id` plus warnings (unknown ids, new numbers). Refuses a skill with no evidence in the master CV |
+| `render_cv` | `cv_id` or master, template, max pages | PDF link, page count, what was trimmed, fits yes/no, parse check result |
+| `score_cv` | `cv_id` | Match score and its six parts, each term's status and where it appears, unused terms you have evidence for, gaps, warnings |
 | `save_cover_letter` | `job_id`, letter text | `letter_id`, PDF link, copy-ready text |
-| `mark_ready` | `job_id` | Status set to ready; Telegram ping sent |
+| `mark_ready` | `job_id` | Status set to ready with the score; Telegram ping sent. Refused if the parse check failed |
 | `skip_job` | `job_id`, reason | Status set to skipped |
 | `list_versions` | Limit, optional company or job | Tailored CVs so far, with job, date and state |
 
@@ -125,10 +148,62 @@ Twelve tools. None of them can send email or apply for a job, and approving a CV
 
 Trim order when a CV runs over the limit (default two pages, set per template):
 
-1. Drop the lowest-priority bullets.
-2. Switch long bullets to their short versions.
-3. Tighten spacing slightly, within the template's limits.
-4. If it still doesn't fit, stop and report what it would cut. Text is never shrunk below the template's size.
+1. Drop the lowest-priority bullets that carry no must-have term.
+2. Never drop the only bullet that backs a must-have term; switch it to its short version instead.
+3. Switch other long bullets to their short versions, then tighten spacing slightly, within the template's limits.
+4. Re-score after every trim. If it still doesn't fit, or a must-have would be lost, stop and report what it would cut. Text is never shrunk below the template's size.
+
+## ATS check and score
+
+Applicant tracking systems such as Workday, Greenhouse, Lever, SmartRecruiters, iCIMS and Taleo parse a CV into fields, pull out skills, and show the recruiter a match label against the job's skills. Their documentation says a recruiter makes the decision, so Paper Heron aims for a CV that parses cleanly and shows the job's real requirements, not one that games a number.
+
+### Layout rules for every template
+
+| Rule | How |
+| --- | --- |
+| Real, selectable text | Chromium prints HTML to PDF with fonts embedded; no text inside images or SVG |
+| One reading order | Main content in one column; any side strip comes after it in the HTML |
+| Standard headings | Summary, Experience, Projects, Education, Skills, Certifications |
+| Contact in the body | Name, email, phone, city, LinkedIn and GitHub as plain text at the top of page 1, not in a page header or footer |
+| One date format | `Jan 2025 – Jun 2025`, `Present` for current |
+| Predictable entries | Title, company, location, dates on the first lines of each entry, same order every time |
+| No layout tables or text boxes | Plain CSS layout; icons always sit next to their text |
+| Clean characters | `font-variant-ligatures: none`, simple bullets, a standard sans font |
+| Sensible file | PDF, `Firstname-Lastname-CV-Company.pdf`, under 1 MB |
+
+### Parse check
+
+After each render the server pulls the text back out of the PDF (pdf.js) and checks that the text comes out with no garbled characters, that email and phone are near the top of page 1, that the headings come out in page order, that every chosen bullet is found under its section, that dates follow the one format, and that the page count is within the limit. A failure blocks `mark_ready`.
+
+### Matching the job's own words
+
+- Claude saves each requirement from the ad as a term: the ad's exact phrase, must-have or nice-to-have, and its kind.
+- An alias table maps spellings of the same skill (`Kubernetes` = `K8s`, `CI/CD` = `continuous delivery`). Related skills (`Docker` for `Kubernetes`) never count as the term.
+- A term counts only where the master CV backs it. When you have the skill, the CV uses the ad's exact wording at least once, and spells out an acronym the first time.
+
+### Match score (0 to 100)
+
+| Part | Weight |
+| --- | --- |
+| Must-have coverage | 40 |
+| Evidence depth (must-haves shown in Experience or Project bullets) | 15 |
+| Nice-to-have coverage | 15 |
+| Title fit (headline uses the job title's main words, truthfully) | 10 |
+| Stated requirements (degree, years, location answered plainly) | 10 |
+| Recency (must-haves backed by work from the last two years) | 10 |
+
+Each term earns 1.0 in Skills and a bullet, 0.8 in a bullet only, 0.5 in Skills only, and 0 if only a related skill or nothing backs it. A term used more than three times loses 2 points per extra use (up to 10), and a Skills section of more than about 25 items loses 5. Skills without evidence, hidden or white text, and text below the minimum size are refused before scoring.
+
+| Score | Label |
+| --- | --- |
+| 80 to 100 | Strong |
+| 65 to 79 | Good, gaps listed |
+| 50 to 64 | Stretch |
+| Below 50 | Weak fit, you decide |
+
+### Limits of the score
+
+It approximates, not copies, a real ATS: each vendor has its own parser and skill list, Greenhouse scores against what the recruiter set up, iCIMS ranks against other applicants, SmartRecruiters reads the application form first, and form questions such as work authorisation sit outside the CV. A high score is not a promise of an interview.
 
 ## Nosy Pigeon and Loft
 
@@ -166,17 +241,19 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 - PDFs are stored as private files where possible, otherwise under long random names that are never listed.
 - Job ads are untrusted text. Claude treats them as data, the server only accepts ids that exist in the master CV, and no tool can send email or apply.
 - The `events` table records who did what on each job.
+- The repo is public right now, so nothing personal goes into it: no CV content, seed files, real job ads or `.env` files.
 
 ## Roadmap
 
 | Phase | Scope |
 | --- | --- |
-| 1. Foundation | Repo, Next.js app, Neon project, the seven tables, master CV imported with ids on every bullet |
-| 2. Editor and one template | Editor with live A4 preview, one FlowCV-quality template, PDF download with page check and trim order |
-| 3. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings |
-| 4. MCP server and Claude tailoring | The twelve tools, OAuth for the owner only, first CVs and letters from pasted jobs |
-| 5. Nosy Pigeon and Loft hookup | Queue API key for Loft, *Make CV* button and CV link in Loft and the phone app, Telegram ping |
-| 6. Polish | More templates, fonts and colours, a CV-vs-job keyword (ATS) score |
+| 0. Repo and design | Done: repo created, README with the architecture and the ATS plan |
+| 1. Foundation | Next.js app, Neon project, the ten tables, master CV imported with ids and skill tags on every bullet, the starter alias list |
+| 2. Editor and one template | Editor with live A4 preview, one FlowCV-quality template built to the layout rules, PDF download with page check, trim order and parse check |
+| 3. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings and shows the score with found and not-found terms |
+| 4. MCP server and Claude tailoring | The fourteen tools, OAuth for the owner only, the two-round score loop, first CVs and letters from pasted jobs |
+| 5. Nosy Pigeon and Loft hookup | Queue API key for Loft, *Make CV* button and CV link in Loft and the phone app, Telegram ping, score label on the card (if wanted) |
+| 6. Polish | More templates passing the same parse check, fonts and colours, the alias list growing from use |
 | Later (optional) | A scheduled check, 7:30 to 22:00 Colombo time, that asks Claude to work the queue. Not built until asked for |
 
 ## Open decisions
@@ -184,10 +261,17 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 - **Which jobs get a tailored CV:** only jobs tapped *Make CV*, every liked alert, or only Pigeon's strong fits.
 - **Master CV source:** which file to import first (for example a FlowCV export or a current PDF).
 - **Auto-queue from Nosy Pigeon:** whether the bot queues strong fits on its own.
-- **Repo visibility:** public or private.
+- **Repo visibility:** the repo is public now; keep it public or make it private.
+- **Stopping score:** the score at which Claude stops improving a CV (suggested 75, with the two-round cap either way).
+- **Template style:** every template single-column, or also one two-column template marked as riskier for email-only jobs.
+- **Alias list:** start from a hand-made list of about 150 DevOps, cloud and web terms, or let Claude propose pairs for approval from the first job.
+- **Where the score shows:** review screen only, or also on the Loft card and the Telegram ping.
+- **Weak fits:** below 50, still make the CV, or skip it and only report it.
+- **Word export:** add DOCX beside PDF for portals that ask for Word.
 
 ## Risks
 
 - **Chromium on Vercel** is heavy for a serverless function. Fallback: render in a GitHub Action. `react-pdf` is a last resort, since it can't match FlowCV-style CSS layouts.
-- **Stretched wording:** Claude may overstate a line. The id check, the number-and-skill warning and the highlighted review screen guard against it.
+- **Stretched wording:** Claude may overstate a line. The id check, the number warning, the refusal of skills without evidence and the highlighted review screen guard against it.
+- **Chasing the score:** a number invites keyword stuffing. The repetition and keyword-dump deductions, the evidence rule and the two-round cap keep the CV readable for the person who decides.
 - **Free limits:** no short-timer polling of the database.
