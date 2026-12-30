@@ -8,7 +8,7 @@ A personal CV builder with an MCP server. Paper Heron keeps one master CV, and f
 
 | Item | State |
 | --- | --- |
-| Repo | Created on GitHub (`damithch/Paper-Heron`), currently **public**, one commit with this README |
+| Repo | Created on GitHub (`damithch/Paper-Heron`), currently **public**, holding only this README |
 | App code | Not started |
 | Neon project | Not created |
 | Vercel project | Not created |
