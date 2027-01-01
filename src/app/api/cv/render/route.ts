@@ -6,7 +6,7 @@
  *   "pdf" returns the file, with the report in the X-Paper-Heron-Report header (base64 JSON).
  * GET  returns the latest saved master CV as a PDF download.
  *
- * No sign-in yet: src/proxy.ts keeps the whole app local-only until sign-in is built.
+ * Owner only: src/proxy.ts asks for the session, and each handler checks it again.
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -14,6 +14,7 @@ import { hasDatabase } from "@/db/client";
 import { masterCvSchema, type MasterCv } from "@/lib/master-cv-schema";
 import { getLatestMasterCv } from "@/lib/master-cv-store";
 import { renderCv, type RenderResult } from "@/lib/pdf/render-cv";
+import { requestIsOwner } from "@/lib/auth/guard";
 
 export const maxDuration = 60;
 
@@ -50,6 +51,7 @@ function pdfResponse(r: RenderResult) {
 }
 
 export async function POST(request: Request) {
+  if (!(await requestIsOwner(request))) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
@@ -65,7 +67,8 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!(await requestIsOwner(request))) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   if (!hasDatabase()) return NextResponse.json({ error: "No database configured." }, { status: 503 });
   const latest = await getLatestMasterCv();
   if (!latest) return NextResponse.json({ error: "No master CV saved yet." }, { status: 404 });

@@ -2,19 +2,19 @@
 
 A personal CV builder with an MCP server. Paper Heron keeps one master CV, and for each job it helps make a CV and cover letter tailored to that job. Claude does the tailoring through MCP tools; a person reviews and approves every CV, and sends every application themselves.
 
-> **Status: Phase 2 code in place (1 Jan 2027).** The master CV editor with a live A4 preview, the first template (Heron Classic) and the PDF download with the page check, trim order and parse check are built and tested on a local Postgres. The Neon project exists with the Phase 1 tables and the master CV. There is no deployment: the app has no sign-in yet, so it only answers on your own computer (see [Security](#security)). Choices marked *open* are not decided.
+> **Status: Phase 3 code in place (1 Jan 2027).** Owner-only sign-in, the OAuth-protected MCP server with the fourteen tools, the match score and cover letters are built and tested end to end on a local Postgres with a sample job. There is no deployment yet: putting it on Vercel is the next step and waits for the owner's go-ahead. Choices marked *open* are not decided.
 
 ## Where it stands now
 
 | Item | State |
 | --- | --- |
 | Repo | On GitHub (`damithch/Paper-Heron`), currently **public** |
-| App code | Phase 1 (tables, master CV import, alias list) and Phase 2 (editor, live A4 preview, Heron Classic template, PDF with page check, trim order and parse check) |
-| Neon project | `paper-heron`, with the Phase 1 tables, the alias list and master CV version 1. `npm run db:seed-templates` still to run there |
-| Vercel project | Not created. No deploy until sign-in is built |
+| App code | Phase 1 (tables, master CV import, alias list), Phase 2 (editor, live A4 preview, Heron Classic template, PDF with page check, trim order and parse check) and Phase 3 (sign-in, OAuth, MCP server, tailoring rules, match score, cover letters) |
+| Neon project | `paper-heron`, with the Phase 1 tables, the alias list, the template row and master CV version 1. Migration `0001_oauth` still to apply there |
+| Vercel project | Not created. Sign-in exists now, so it can be deployed once the owner says so |
 | Architecture | Designed (this README) |
 | ATS check and score | Designed (see [ATS check and score](#ats-check-and-score)) |
-| Next step | Phase 3: owner-only sign-in, then the MCP server and Claude tailoring |
+| Next step | Deploy to Vercel (owner's go-ahead), add Paper Heron as a custom connector in Claude, then Phase 4 (queue and review screen) |
 
 ## Running it
 
@@ -23,8 +23,9 @@ A personal CV builder with an MCP server. Paper Heron keeps one master CV, and f
 3. `npm run db:migrate` creates the ten tables.
 4. `npm run db:seed-aliases` loads the starter alias list, and `npm run db:seed-templates` writes the template settings.
 5. Put the master CV JSON in `private/` (git-ignored) and run `npm run cv:import -- private/master-cv.json`. Add `--dry-run` to check the file without saving.
-6. `npm run dev` and open http://localhost:3000, then **Open the editor**. Edit on the left, watch the A4 preview on the right, **Save** to store a new version, **Check pages** to print it and see the real page count and parse check, **Download PDF** for the file.
-7. From the command line: `npm run cv:render -- --out /tmp/cv.pdf` prints the latest saved master CV (or pass a JSON file first). Add `--pages 1` to see the trim order work, or `--must "Docker,Kubernetes"` to protect lines with those skills.
+6. `npm run auth:hash` asks for a password (12 characters or more) and prints `OWNER_PASSWORD_HASH=…` and `AUTH_SECRET=…`. Put both lines in `.env.local`. Without them the app stays local-only.
+7. `npm run dev` and open http://localhost:3000, sign in, then **Open the editor**. Edit on the left, watch the A4 preview on the right, **Save** to store a new version, **Check pages** to print it and see the real page count and parse check, **Download PDF** for the file.
+8. From the command line: `npm run cv:render -- --out /tmp/cv.pdf` prints the latest saved master CV (or pass a JSON file first). Add `--pages 1` to see the trim order work, or `--must "Docker,Kubernetes"` to protect lines with those skills.
 
 PDFs are printed by headless Chromium. On Linux (and later on Vercel) the build in `@sparticuz/chromium` is used. On a Mac or Windows laptop, set `CHROMIUM_PATH` in `.env.local` to your Chrome, for example `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`.
 
@@ -50,7 +51,19 @@ Other scripts: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm ru
 | `src/lib/pdf/render-cv.ts` | Page check and trim order |
 | `src/lib/pdf/parse-check.ts` | Parse check on the finished PDF |
 | `src/lib/pdf/browser.ts`, `html.tsx`, `fonts.ts`, `pdf-text.ts` | Chromium, the HTML page it prints, the embedded font, and reading the PDF back with pdf.js |
-| `src/proxy.ts` | Keeps the app local-only until sign-in exists |
+| `src/proxy.ts` | Owner-only gate: pages go to `/login`, API routes get 401, the OAuth and MCP endpoints stay open (MCP checks its own token). Local-only if sign-in isn't set up |
+| `src/lib/auth/` | Password hash (scrypt), signed session cookie, sign-in lockout (5 wrong tries in 15 minutes), checks for routes and server actions |
+| `src/app/login/`, `src/app/logout/` | Sign-in page and sign-out |
+| `src/lib/oauth/`, `src/app/oauth/`, `src/app/.well-known/` | The OAuth server for MCP: discovery documents, client registration, consent page, token endpoint |
+| `src/app/api/mcp/route.ts` | The MCP endpoint (Streamable HTTP, stateless). Needs an OAuth access token |
+| `src/lib/mcp/server.ts`, `instructions.ts` | The fourteen tools and the instructions Claude gets with them |
+| `src/lib/tailor/skills.ts` | Alias index, the evidence map of the master CV, and the checks for claimed skills and new numbers |
+| `src/lib/tailor/build.ts` | Builds a tailored CV from picks and rewordings, and refuses anything that breaks the rules |
+| `src/lib/tailor/score.ts` | The 0 to 100 match score, term statuses, gaps and suggestions |
+| `src/lib/tailor/letter.ts` | Cover letter rules and the one-page PDF |
+| `src/lib/tailor/service.ts` | Jobs, terms, tailored CVs, scores and letters in the database |
+| `src/app/api/cvs/[id]/pdf`, `src/app/api/letters/[id]/pdf` | PDF downloads for the signed-in owner |
+| `scripts/hash-password.ts` | Makes the password hash and the session secret |
 | `scripts/render-cv.ts`, `scripts/seed-templates.ts` | Print a CV from the command line; save template settings |
 
 ## Goals
@@ -155,9 +168,19 @@ The master CV is one [JSON Resume](https://jsonresume.org/) document with a stab
 
 Job `status`: `queued` → `working` → `ready` → `approved` / `skipped` / `failed`.
 
+## Connecting Claude
+
+Once the app is online (for example at `https://paper-heron.vercel.app`) with `AUTH_SECRET`, `OWNER_PASSWORD_HASH`, `DATABASE_URL` and `APP_URL` set:
+
+1. In Claude, open Settings > Connectors and add a custom connector with the URL `https://<your-app>/api/mcp`.
+2. Claude registers itself and opens Paper Heron's sign-in page. Sign in with your password and press **Allow**.
+3. Ask Claude "make CVs for my queue", or paste a job ad and ask for a CV and cover letter.
+
+Access tokens last an hour and refresh for 30 days. To cut every client off at once, delete the rows in `oauth_tokens` (or change `AUTH_SECRET` to sign yourself out of the web app).
+
 ## MCP tools
 
-Fourteen tools. None of them can send email or apply for a job, and approving a CV is not a tool: only the owner can approve, on the review screen.
+Fourteen tools, built in Phase 3. None of them can send email or apply for a job, and approving a CV is not a tool: only the owner can approve, on the review screen.
 
 | Tool | Input | Output |
 | --- | --- | --- |
@@ -172,9 +195,18 @@ Fourteen tools. None of them can send email or apply for a job, and approving a 
 | `render_cv` | `cv_id` or master, template, max pages | PDF link, page count, what was trimmed, fits yes/no, parse check result |
 | `score_cv` | `cv_id` | Match score and its six parts, each term's status and where it appears, unused terms you have evidence for, gaps, warnings |
 | `save_cover_letter` | `job_id`, letter text | `letter_id`, PDF link, copy-ready text |
-| `mark_ready` | `job_id` | Status set to ready with the score; Telegram ping sent. Refused if the parse check failed |
+| `mark_ready` | `job_id` | Status set to ready with the score. Refused unless the latest CV fits, passed the parse check and is scored, and a letter is saved. (The Telegram ping comes with Phase 5) |
 | `skip_job` | `job_id`, reason | Status set to skipped |
 | `list_versions` | Limit, optional company or job | Tailored CVs so far, with job, date and state |
+
+The rules are enforced by the server, not left to the caller:
+
+- `save_tailored_cv` refuses ids that don't exist (or sit under another entry), a rewording that adds a number or a skill its own line and entry don't back, or is much longer than the original, and a headline, summary or Skills line that claims a skill the master CV has no evidence for. Education can't be dropped. At most three CVs per job (a first try and two improvement rounds).
+- Job terms the master CV can't back are reported as gaps by `score_cv` and never added. Years-of-experience terms are listed for the owner to check and left out of the score.
+- `render_cv` always applies the template's page limit, the trim order and the parse check, and names the file `Firstname_Lastname_CV_Company.pdf`.
+- `save_cover_letter` refuses placeholders, fewer than 150 or more than 450 words, skills without evidence, numbers that aren't in the master CV or the ad, and a letter that doesn't fit one page. Its file is `Firstname_Lastname_Cover_Letter_Company.pdf`.
+- `get_master_cv` leaves out contact details and references, and `get_job` marks the ad text as untrusted.
+- PDFs are not stored yet: the links re-render the saved CV or letter for the signed-in owner. Vercel Blob can come later.
 
 ## Page limit
 
@@ -275,13 +307,14 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 
 - Secrets (database URL, Blob token, Loft API key, Telegram token, OAuth secret) live only in Vercel and GitHub settings. `.env` is git-ignored; the repo keeps a `.env.example` with names and no values. Turn on GitHub secret scanning and push protection.
 - CV content (contact details and every bullet) lives in the database, never in the repo. The import file used to seed the master CV stays out of git.
-- The MCP server sits behind OAuth that lets only the owner's account in.
+- The whole app sits behind the owner's password (scrypt hash in `OWNER_PASSWORD_HASH`, signed session cookie, lockout after 5 wrong tries in 15 minutes).
+- The MCP server sits behind Paper Heron's own OAuth server: dynamic client registration, PKCE (S256) required, consent by the signed-in owner, redirects only to Claude's hosts (and localhost), one-time codes, 1-hour access tokens and rotating refresh tokens, all stored as SHA-256 hashes.
 - The app connects with its own least-privilege database role, not the owner role.
 - PDFs are stored as private files where possible, otherwise under long random names that are never listed.
 - Job ads are untrusted text. Claude treats them as data, the server only accepts ids that exist in the master CV, and no tool can send email or apply.
 - The `events` table records who did what on each job.
 - The repo is public right now, so nothing personal goes into it: no CV content, seed files, rendered PDFs, real job ads or `.env` files.
-- Until the owner-only sign-in exists, `src/proxy.ts` answers only requests to localhost and refuses everything on Vercel, because the editor and PDF routes show the whole CV. Sign-in comes before any deploy.
+- If `AUTH_SECRET` or `OWNER_PASSWORD_HASH` is missing, `src/proxy.ts` answers only requests to localhost and refuses everything on Vercel, because the editor and PDF routes show the whole CV.
 
 ## Roadmap
 
@@ -290,11 +323,11 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 | 0. Repo and design | Done: repo created, README with the architecture and the ATS plan |
 | 1. Foundation | Done: Next.js app, the ten tables, master CV import with ids and skill tags on every bullet, the starter alias list, Neon project with the master CV |
 | 2. Editor and one template | Code done: editor with live A4 preview, the Heron Classic template built to the layout rules, PDF download with page check, trim order and parse check |
-| 3. Sign-in, MCP server and Claude tailoring | First, owner-only sign-in for the whole app (the MCP OAuth shares it); nothing goes on Vercel before it. Then the fourteen tools, the two-round score loop, and first CVs and letters from pasted jobs. Tailoring starts when the owner asks Claude to "make CVs for the queue" |
+| 3. Sign-in, MCP server and Claude tailoring | Code done: owner-only sign-in, OAuth for MCP, the fourteen tools with the rules enforced on the server, the match score, cover letters. Tested locally with a sample job. Deploying to Vercel waits for the owner's go-ahead. Tailoring starts when the owner asks Claude to "make CVs for the queue" |
 | 4. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings and shows the score with found and not-found terms |
 | 5. Nosy Pigeon and Loft hookup | Queue API key for Loft, *Make CV* button and CV link in Loft and the phone app, Telegram ping, score label on the card (if wanted) |
 | 6. Polish | More templates passing the same parse check, fonts and colours, the alias list growing from use |
-| Later (optional) | A scheduled check, 7:30 to 22:00 Colombo time, that asks Claude to work the queue. Not built until asked for |
+| Later | An hourly scheduled Claude run that works the queue (hours to confirm, roughly 6:00 to midnight Colombo time). It needs the tools online first; `list_jobs` and the instructions are built for it |
 
 ## Decided (1 Jan 2027)
 

@@ -152,3 +152,46 @@ export const cvScores = pgTable("cv_scores", {
   warnings: jsonb("warnings"),
   createdAt: createdAt(),
 });
+
+/**
+ * OAuth for the MCP server (Phase 3). Claude registers itself as a client, the owner approves it
+ * once on the consent page, and Claude then uses short-lived access tokens. Secrets, codes and
+ * tokens are stored only as SHA-256 hashes.
+ */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  secretHash: text("secret_hash"),
+  name: text("name"),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  createdAt: createdAt(),
+});
+
+export const oauthCodes = pgTable("oauth_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  clientId: text("client_id")
+    .notNull()
+    .references(() => oauthClients.id, { onDelete: "cascade" }),
+  redirectUri: text("redirect_uri").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  scope: text("scope"),
+  resource: text("resource"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+export const oauthTokenKind = pgEnum("oauth_token_kind", ["access", "refresh"]);
+
+export const oauthTokens = pgTable("oauth_tokens", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tokenHash: text("token_hash").notNull().unique(),
+  kind: oauthTokenKind("kind").notNull(),
+  clientId: text("client_id")
+    .notNull()
+    .references(() => oauthClients.id, { onDelete: "cascade" }),
+  scope: text("scope"),
+  resource: text("resource"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});

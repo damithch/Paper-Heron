@@ -1,21 +1,49 @@
 /**
- * Local-only guard. Paper Heron has no sign-in yet, and the editor and PDF routes show the whole
- * CV, so until sign-in is built the app answers only on this computer:
- * - on Vercel, every request gets 503;
- * - elsewhere, only requests to localhost / 127.0.0.1 / ::1 get through.
- * Remove this once the owner-only sign-in (Phase 3) is in place.
+ * Owner-only gate for the whole app.
+ *
+ * - If sign-in isn't set up (AUTH_SECRET or OWNER_PASSWORD_HASH missing), the app stays
+ *   local-only as before: 503 on Vercel, and only localhost requests get through elsewhere.
+ * - Otherwise every page and API route needs the owner's session cookie. Pages without it go to
+ *   /login; API routes get 401.
+ * - Open without a session: the sign-in page, the OAuth discovery and token endpoints that MCP
+ *   clients call, and /api/mcp, which checks its own OAuth bearer token.
+ *
+ * Route handlers and server actions check the session again; this is the first line, not the only one.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { authConfigured, SESSION_COOKIE } from "@/lib/auth/config";
+import { verifySessionValue } from "@/lib/auth/session";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
-export function proxy(request: NextRequest) {
-  const header = request.headers.get("host") ?? "";
-  const host = header.startsWith("[") ? header.slice(0, header.indexOf("]") + 1) : header.split(":")[0];
-  if (process.env.VERCEL || !LOCAL_HOSTS.has(host)) {
-    return new NextResponse("Paper Heron has no sign-in yet, so it only runs on your own computer.", { status: 503 });
+const OPEN_PATHS = ["/login", "/oauth/register", "/oauth/token", "/api/mcp"];
+const OPEN_PREFIXES = ["/.well-known/"];
+
+function isOpen(pathname: string): boolean {
+  return OPEN_PATHS.includes(pathname) || OPEN_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+export async function proxy(request: NextRequest) {
+  if (!authConfigured()) {
+    const header = request.headers.get("host") ?? "";
+    const host = header.startsWith("[") ? header.slice(0, header.indexOf("]") + 1) : header.split(":")[0];
+    if (process.env.VERCEL || !LOCAL_HOSTS.has(host)) {
+      return new NextResponse("Paper Heron's sign-in isn't set up, so it only runs on your own computer.", { status: 503 });
+    }
+    return NextResponse.next();
   }
-  return NextResponse.next();
+
+  const { pathname, search } = request.nextUrl;
+  if (isOpen(pathname)) return NextResponse.next();
+  if (await verifySessionValue(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  }
+  const login = request.nextUrl.clone();
+  login.pathname = "/login";
+  login.search = `?next=${encodeURIComponent(pathname + search)}`;
+  return NextResponse.redirect(login);
 }
 
 export const config = {
