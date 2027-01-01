@@ -128,7 +128,8 @@ export function cvModel(cv: MasterCv, options: RenderOptions = {}): CvModel {
       groups: cv.skills.map((g) => ({ id: g.id, name: g.name, keywords: g.keywords.join(", ") })),
     });
 
-  const projects = cv.projects.filter((p) => !p.hidden);
+  // Hidden projects never print; library-only ones print only when a tailored CV picks them.
+  const projects = cv.projects.filter((p) => !p.hidden && !p.libraryOnly);
   if (projects.length)
     sections.push({
       key: "projects",

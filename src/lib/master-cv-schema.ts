@@ -71,6 +71,10 @@ export const projectSchema = z.object({
   pinned: z.boolean().optional(),
   /** Kept in the master CV but never printed, on the master CV or a tailored one. */
   hidden: z.boolean().optional(),
+  /** In the project library: left off the master CV's own PDF, but tailored CVs may pick it. */
+  libraryOnly: z.boolean().optional(),
+  /** Where the facts in this entry came from, for the owner's check. Never printed. */
+  sourceNote: z.string().optional(),
 });
 
 export const skillGroupSchema = z.object({

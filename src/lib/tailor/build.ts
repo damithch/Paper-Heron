@@ -19,7 +19,13 @@ const entryPick = z.object({
 
 export const tailorInput = z.object({
   label: z.string().max(90).optional().describe("Headline under the name. Keep it truthful; defaults to the master CV's"),
-  summary: z.string().min(40).max(800).describe("Summary written for this job, backed by the master CV"),
+  summary: z
+    .string()
+    .min(40)
+    .max(1000)
+    .describe(
+      "The About Me for this job: a light edit of the master CV's summary, not a rewrite. Keep the owner's voice and about the same length, reuse his sentences, and swap in the ad's exact wording only where the master CV backs it",
+    ),
   experience: z.array(entryPick).describe("Work entries to print, in order"),
   projects: z
     .array(entryPick)
@@ -107,7 +113,8 @@ export function buildTailoredCv(master: MasterCv, input: TailorInput, ctx: { ali
         bullets.push({ ...b, text: newText, short: undefined });
       }
       if (entry.highlights.length && !bullets.length && section !== "education") warnings.push(`${p.id} is printed with no bullets.`);
-      out.push({ ...entry, highlights: bullets });
+      // A picked library project prints on this CV; the source note stays in the master CV.
+      out.push({ ...entry, highlights: bullets, ...(section === "projects" ? { libraryOnly: undefined, sourceNote: undefined } : {}) });
     }
     return out as MasterCv[S];
   };
@@ -146,6 +153,10 @@ export function buildTailoredCv(master: MasterCv, input: TailorInput, ctx: { ali
     const nums = newNumbers(text, evidence.numbers);
     if (nums.length) errors.push(`${what} has the number(s) ${nums.join(", ")}, which aren't in the master CV.`);
   }
+  // About Me: a light edit of the owner's own summary, not a new one.
+  const ratio = input.summary.trim().length / Math.max(1, master.basics.summary.length);
+  if (ratio < 0.75 || ratio > 1.25)
+    warnings.push(`The summary is ${Math.round(ratio * 100)}% of the master summary's length. Keep it close to the owner's own About Me: same voice, about the same length, reusing its sentences.`);
   if (label !== master.basics.label) warnings.push(`Headline changed from "${master.basics.label}" to "${label}". Check it is still true.`);
 
   // Skills section: the owner's own keywords, or skills with evidence.
