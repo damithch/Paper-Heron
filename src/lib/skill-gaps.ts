@@ -4,7 +4,7 @@
  * the rows by skill and drops any skill the newest master CV now has evidence for, so a gap closes
  * by itself once a project or bullet backs it.
  */
-import { desc, eq, notInArray } from "drizzle-orm";
+import { and, desc, eq, isNull, notInArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { getLatestMasterCv } from "@/lib/master-cv-store";
 import { buildEvidence, skillKey, type AliasIndex, type Evidence } from "@/lib/tailor/skills";
@@ -61,7 +61,8 @@ export async function backfillGaps(aliases: AliasIndex): Promise<number> {
     .select({ jobId: schema.tailoredCvs.jobId, cvId: schema.cvScores.cvId, terms: schema.cvScores.terms, masterVersion: schema.tailoredCvs.masterVersion, at: schema.cvScores.createdAt })
     .from(schema.cvScores)
     .innerJoin(schema.tailoredCvs, eq(schema.tailoredCvs.id, schema.cvScores.cvId))
-    .where(notInArray(schema.tailoredCvs.jobId, logged))
+    .innerJoin(schema.jobs, eq(schema.jobs.id, schema.tailoredCvs.jobId))
+    .where(and(notInArray(schema.tailoredCvs.jobId, logged), isNull(schema.jobs.deletedAt)))
     .orderBy(desc(schema.cvScores.createdAt));
   const newest = new Map<string, (typeof scores)[number]>();
   for (const s of scores) if (!newest.has(s.jobId)) newest.set(s.jobId, s);
@@ -116,7 +117,7 @@ export async function listSkillGaps(aliases: AliasIndex, opts: { limit?: number;
     })
     .from(schema.skillGaps)
     .innerJoin(schema.jobs, eq(schema.jobs.id, schema.skillGaps.jobId))
-    .where(notInArray(schema.jobs.status, ["skipped"]))
+    .where(and(notInArray(schema.jobs.status, ["skipped"]), isNull(schema.jobs.deletedAt)))
     .orderBy(desc(schema.skillGaps.createdAt));
 
   const latest = await getLatestMasterCv();

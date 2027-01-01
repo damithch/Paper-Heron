@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { hasDatabase } from "@/db/client";
 import { isOwner } from "@/lib/auth/guard";
 import { getDashboard } from "@/lib/dashboard";
+import { purgeDeletedJobs } from "@/lib/jobs/delete";
 import { listSkillGaps } from "@/lib/skill-gaps";
 import { getStats } from "@/lib/stats";
 import { loadAliases } from "@/lib/tailor/service";
@@ -42,6 +43,8 @@ async function Content() {
   let stats: Awaited<ReturnType<typeof getStats>>;
   let gaps: Awaited<ReturnType<typeof listSkillGaps>> | null;
   try {
+    // Finish deletes whose Undo window has passed (files go; the job row stays as a tombstone).
+    await purgeDeletedJobs().catch((err) => console.error("Purging deleted jobs failed", err));
     [data, stats, gaps] = await Promise.all([
       getDashboard(),
       getStats(),

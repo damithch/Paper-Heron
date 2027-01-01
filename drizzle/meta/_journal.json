@@ -22,6 +22,13 @@
       "when": 1798806982146,
       "tag": "0002_job_fetch_skill_gaps",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798808818535,
+      "tag": "0003_job_soft_delete",
+      "breakpoints": true
     }
   ]
 }

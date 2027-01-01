@@ -3,7 +3,7 @@
  * finished CV and cover letter PDFs. All reads go by fingerprint, so Loft never needs Paper
  * Heron's own ids.
  */
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { pdfFileName } from "@/lib/cv-format";
 import { scoreLabel } from "@/lib/dashboard";
@@ -39,6 +39,14 @@ export async function intakeJob(body: IntakeBody): Promise<{ job: Job; created: 
   if (existing) return { job: existing, created: false };
 
   if (body.link) {
+    // A job the owner deleted stays deleted: the same link under a new fingerprint isn't added again.
+    const [deleted] = await db
+      .select()
+      .from(schema.jobs)
+      .where(and(eq(schema.jobs.link, body.link), isNotNull(schema.jobs.deletedAt)))
+      .limit(1);
+    if (deleted) return { job: deleted, created: false };
+
     const [byLink] = await db
       .update(schema.jobs)
       .set({ pigeonFp: body.fingerprint, pigeonFit: body.pigeon_fit ?? null, updatedAt: new Date() })
@@ -106,7 +114,8 @@ export async function intakeStatus(job: Job, origin: string) {
   const out: Record<string, unknown> = {
     fingerprint: job.pigeonFp,
     job_id: job.id,
-    status: job.status,
+    status: job.deletedAt ? "skipped" : job.status,
+    deleted: Boolean(job.deletedAt),
     title: job.title,
     company: job.org,
     description: usable(job.adText) ? "present" : job.needsDescription ? "needs_description" : "missing",
@@ -116,7 +125,7 @@ export async function intakeStatus(job: Job, origin: string) {
     score_label: null,
     files: null,
   };
-  if (!FILES_STATUSES.includes(job.status)) return out;
+  if (job.deletedAt || !FILES_STATUSES.includes(job.status)) return out;
   const { cv, letter } = await readyFiles(job.id);
   if (!cv || !letter) return out;
   const [score] = await getDb()
@@ -139,7 +148,7 @@ export async function intakeStatus(job: Job, origin: string) {
 
 /** The PDF bytes for a ready job, or null when the job has no ready file of that kind. */
 export async function intakePdf(job: Job, kind: "cv" | "cover-letter"): Promise<{ pdf: Buffer; fileName: string } | null> {
-  if (!FILES_STATUSES.includes(job.status)) return null;
+  if (job.deletedAt || !FILES_STATUSES.includes(job.status)) return null;
   const { cv, letter } = await readyFiles(job.id);
   if (kind === "cv") {
     if (!cv) return null;

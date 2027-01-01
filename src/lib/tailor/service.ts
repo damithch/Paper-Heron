@@ -3,7 +3,7 @@
  * The MCP tools and the PDF routes call these functions; the rules live in build.ts, score.ts
  * and letter.ts, so no caller can skip them.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { pdfFileName } from "@/lib/cv-format";
 import { masterCvSchema, type MasterCv } from "@/lib/master-cv-schema";
@@ -60,10 +60,12 @@ export async function addJob(input: { title: string; company?: string; link?: st
   const db = getDb();
   if (input.pigeonFp) {
     const [existing] = await db.select().from(schema.jobs).where(eq(schema.jobs.pigeonFp, input.pigeonFp)).limit(1);
+    if (existing?.deletedAt) throw new ToolError("The owner deleted this job, so it isn't added again.");
     if (existing) return { job: existing, created: false };
   }
   if (input.link) {
     const [existing] = await db.select().from(schema.jobs).where(eq(schema.jobs.link, input.link)).limit(1);
+    if (existing?.deletedAt) throw new ToolError("The owner deleted this job, so it isn't added again.");
     if (existing) return { job: existing, created: false };
   }
   const [job] = await db
@@ -97,13 +99,15 @@ export async function listJobs(status: (typeof schema.jobStatus.enumValues)[numb
       queued_at: schema.jobs.createdAt,
     })
     .from(schema.jobs);
-  return (status === "all" ? q : q.where(eq(schema.jobs.status, status))).orderBy(schema.jobs.createdAt).limit(limit);
+  const live = isNull(schema.jobs.deletedAt);
+  return (status === "all" ? q.where(live) : q.where(and(live, eq(schema.jobs.status, status)))).orderBy(schema.jobs.createdAt).limit(limit);
 }
 
 export async function requireJob(jobId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(jobId)) throw new ToolError(`"${jobId}" isn't a job id.`);
   const [job] = await getDb().select().from(schema.jobs).where(eq(schema.jobs.id, jobId)).limit(1);
   if (!job) throw new ToolError(`No job has the id ${jobId}.`);
+  if (job.deletedAt) throw new ToolError(`The owner deleted the job ${job.title}${job.org ? ` at ${job.org}` : ""}.`);
   return job;
 }
 
@@ -333,7 +337,7 @@ export async function skipJob(jobId: string, reason: string) {
 
 export async function listVersions(opts: { limit: number; company?: string; jobId?: string }) {
   const db = getDb();
-  const conds = [];
+  const conds = [isNull(schema.jobs.deletedAt)];
   if (opts.jobId) conds.push(eq(schema.tailoredCvs.jobId, opts.jobId));
   if (opts.company) conds.push(sql`lower(${schema.jobs.org}) like ${"%" + opts.company.toLowerCase() + "%"}`);
   const rows = await db
@@ -350,7 +354,7 @@ export async function listVersions(opts: { limit: number; company?: string; jobI
     })
     .from(schema.tailoredCvs)
     .innerJoin(schema.jobs, eq(schema.jobs.id, schema.tailoredCvs.jobId))
-    .where(conds.length ? and(...conds) : undefined)
+    .where(and(...conds))
     .orderBy(desc(schema.tailoredCvs.createdAt))
     .limit(opts.limit);
   const ids = rows.map((r) => r.cv_id);

@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { isOwner } from "@/lib/auth/guard";
 import { getApplyKit, type KitEntry, type KitField } from "@/lib/apply-kit";
 import { CopyButton } from "./copy-button";
+import { DeleteHere } from "./delete-here";
 
 export const metadata = { title: "Apply kit · Paper Heron" };
 
@@ -52,6 +53,9 @@ async function Kit({ params }: { params: PageProps<"/apply/[id]">["params"] }) {
               Open the job ad ↗
             </a>
           ) : null}
+          <span className="ml-auto">
+            <DeleteHere jobId={kit.job.id} title={kit.job.title} company={kit.job.company} />
+          </span>
         </div>
         {kit.cvState === "draft" ? <p className="text-xs text-amber-700 dark:text-amber-400">This CV is still a draft (not marked ready).</p> : null}
       </header>

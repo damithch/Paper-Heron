@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const { job, created } = await intakeJob(parsed.data);
     // No usable description: read it from the link after answering Loft (plain page, then the
     // headless browser). If that fails the job is flagged needs_description for the owner.
-    if (!usable(job.adText) && (created || !job.adFetchNote)) {
+    if (!job.deletedAt && !usable(job.adText) && (created || !job.adFetchNote)) {
       after(() =>
         ensureJobDescription(job.id).catch((err) => console.error("Reading the job description failed", err)),
       );

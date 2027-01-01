@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { DeleteJobButton } from "@/components/delete-job-button";
 import type { DashboardJob, ScoreLabel } from "@/lib/dashboard";
 
 export type ViewJob = Omit<DashboardJob, "createdAt" | "updatedAt" | "cv" | "letter"> & {
@@ -52,18 +53,28 @@ export function DashboardView({ jobs, totals, master, skillGaps }: { jobs: ViewJ
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("newest");
   const [query, setQuery] = useState("");
+  // Jobs deleted in this visit are hidden at once; Undo brings them back.
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const hide = (id: string, on: boolean) =>
+    setRemoved((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const liveJobs = useMemo(() => jobs.filter((j) => !removed.has(j.id)), [jobs, removed]);
   const q = useDeferredValue(query.trim().toLowerCase());
 
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, jobs.filter((j) => f.match(j.status)).length])) as Record<Filter, number>, [jobs]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, liveJobs.filter((j) => f.match(j.status)).length])) as Record<Filter, number>, [liveJobs]);
 
   const shown = useMemo(() => {
     const f = FILTERS.find((x) => x.key === filter)!;
-    const list = jobs.filter(
+    const list = liveJobs.filter(
       (j) => f.match(j.status) && (!q || j.title.toLowerCase().includes(q) || (j.company ?? "").toLowerCase().includes(q) || j.gaps.some((g) => g.phrase.toLowerCase().includes(q))),
     );
     if (sort === "score") list.sort((a, b) => (b.score?.value ?? -1) - (a.score?.value ?? -1));
     return list;
-  }, [jobs, filter, q, sort]);
+  }, [liveJobs, filter, q, sort]);
 
   return (
     <>
@@ -159,18 +170,18 @@ export function DashboardView({ jobs, totals, master, skillGaps }: { jobs: ViewJ
         {shown.length ? (
           <ul className="grid gap-4 lg:grid-cols-2" aria-live="polite">
             {shown.map((j) => (
-              <JobCard key={j.id} job={j} />
+              <JobCard key={j.id} job={j} onDeleted={() => hide(j.id, true)} onRestored={() => hide(j.id, false)} />
             ))}
           </ul>
         ) : (
-          <EmptyState hasJobs={jobs.length > 0} />
+          <EmptyState hasJobs={liveJobs.length > 0} />
         )}
       </section>
     </>
   );
 }
 
-function JobCard({ job }: { job: ViewJob }) {
+function JobCard({ job, onDeleted, onRestored }: { job: ViewJob; onDeleted: () => void; onRestored: () => void }) {
   const st = STATUS_STYLE[job.status];
   const must = job.gaps.filter((g) => g.importance === "must");
   const nice = job.gaps.filter((g) => g.importance === "nice");
@@ -202,25 +213,38 @@ function JobCard({ job }: { job: ViewJob }) {
             {job.title}
           </h3>
           <p className="truncate text-sm text-stone-600 dark:text-zinc-400">
-            {job.company ?? "Company not given"}
-            <span aria-hidden="true"> · </span>
+            {job.company ? (
+              <>
+                {job.company}
+                <span aria-hidden="true"> · </span>
+              </>
+            ) : null}
             <span className="text-stone-500 dark:text-zinc-500">
               Added <LocalDate iso={job.createdAt} />
             </span>
           </p>
         </div>
+        <div className="-mr-2 -mt-1 shrink-0">
+          <DeleteJobButton jobId={job.id} title={job.title} company={job.company} onDeleted={onDeleted} onRestored={onRestored} />
+        </div>
       </div>
 
+      {job.cv ? (
       <dl className="grid grid-cols-3 gap-2 rounded-xl bg-stone-50 p-3 text-xs dark:bg-zinc-950/60">
-        <Meta label="CV" value={job.cv ? `${job.cv.pages ?? "?"} page${job.cv.pages === 1 ? "" : "s"}` : "Not made"} sub={job.cv ? `${job.cv.versions} version${job.cv.versions === 1 ? "" : "s"}` : undefined} />
-        <Meta label="Letter" value={job.letter ? `${job.letter.words} words` : "Not made"} />
+        <Meta label="CV" value={`${job.cv.pages ?? "?"} page${job.cv.pages === 1 ? "" : "s"}`} sub={`${job.cv.versions} version${job.cv.versions === 1 ? "" : "s"}`} />
+        <Meta label="Letter" value={job.letter ? `${job.letter.words} words` : "Being written"} />
         <Meta
           label="Parse check"
-          value={job.score ? (job.score.parseOk ? "Passed" : "Failed") : "Not run"}
+          value={job.score ? (job.score.parseOk ? "Passed" : "Failed") : "Checking"}
           tone={job.score ? (job.score.parseOk ? "ok" : "bad") : undefined}
-          sub={job.cv?.trimmed ? `${job.cv.trimmed} trimmed` : undefined}
+          sub={job.cv.trimmed ? `${job.cv.trimmed} trimmed` : undefined}
         />
       </dl>
+      ) : (
+        <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600 dark:bg-zinc-950/60 dark:text-zinc-400">
+          {job.needsDescription ? "Paste the job ad so Claude can tailor a CV." : "Waiting for Claude to tailor a CV and letter."}
+        </p>
+      )}
 
       {job.score && (
         <div>
@@ -249,21 +273,18 @@ function JobCard({ job }: { job: ViewJob }) {
         </div>
       )}
 
+      {(job.cv || job.letter || job.link) && (
       <div className="mt-auto flex flex-wrap gap-2 border-t border-stone-100 pt-4 dark:border-zinc-800">
         {job.cv ? (
           <ActionLink href={`/api/cvs/${job.cv.id}/pdf`} primary icon={<IconDoc />}>
             CV PDF
           </ActionLink>
-        ) : (
-          <DisabledAction>CV PDF</DisabledAction>
-        )}
+        ) : null}
         {job.letter ? (
           <ActionLink href={`/api/letters/${job.letter.id}/pdf`} icon={<IconMail />}>
             Cover letter
           </ActionLink>
-        ) : (
-          <DisabledAction>Cover letter</DisabledAction>
-        )}
+        ) : null}
         {job.cv && (
           <Link
             href={`/apply/${job.id}`}
@@ -285,6 +306,7 @@ function JobCard({ job }: { job: ViewJob }) {
           </a>
         )}
       </div>
+      )}
     </li>
   );
 }
@@ -463,14 +485,6 @@ function ActionLink({ href, children, primary, icon }: { href: string; children:
       {children}
       <span className="sr-only">(PDF, opens in a new tab)</span>
     </a>
-  );
-}
-
-function DisabledAction({ children }: { children: React.ReactNode }) {
-  return (
-    <span aria-disabled="true" className="inline-flex cursor-not-allowed items-center rounded-full border border-dashed border-stone-200 px-3 py-1.5 text-sm text-stone-400 dark:border-zinc-800 dark:text-zinc-600">
-      {children}
-    </span>
   );
 }
 

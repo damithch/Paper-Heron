@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useToast } from "@/components/toast";
 
 /** Copies one answer to the clipboard. Nothing is sent anywhere. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
+  const toast = useToast();
   return (
     <button
       type="button"
@@ -13,8 +15,10 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
           await navigator.clipboard.writeText(value);
           setDone(true);
           setTimeout(() => setDone(false), 1500);
+          toast({ tone: "success", title: `Copied ${label}`, body: "Paste it into the form.", duration: 2500 });
         } catch {
           setDone(false);
+          toast({ tone: "error", title: "Couldn't copy", body: "Your browser blocked the clipboard. Select the text and copy it by hand." });
         }
       }}
       className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition ${

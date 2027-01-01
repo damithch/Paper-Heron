@@ -68,6 +68,8 @@ export const jobs = pgTable("jobs", {
   source: text("source").notNull().default("pasted"),
   pigeonFit: real("pigeon_fit"),
   status: jobStatus("status").notNull().default("queued"),
+  /** Set when the owner deletes the job. The row stays as a tombstone so Loft can't add it again. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

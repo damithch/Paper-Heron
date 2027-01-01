@@ -2,7 +2,7 @@
  * Data for the dashboard: every job with its newest tailored CV, that CV's newest score, and the
  * newest cover letter, plus a few totals. Read-only. Callers must check the owner's session first.
  */
-import { desc, inArray } from "drizzle-orm";
+import { desc, inArray, isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 
 export type JobStatus = (typeof schema.jobStatus.enumValues)[number];
@@ -47,7 +47,7 @@ export async function getDashboard(limit = 200): Promise<Dashboard> {
   const db = getDb();
 
   const [jobs, [master]] = await Promise.all([
-    db.select().from(schema.jobs).orderBy(desc(schema.jobs.createdAt)).limit(limit),
+    db.select().from(schema.jobs).where(isNull(schema.jobs.deletedAt)).orderBy(desc(schema.jobs.createdAt)).limit(limit),
     db
       .select({ version: schema.masterCv.version, savedAt: schema.masterCv.createdAt })
       .from(schema.masterCv)
