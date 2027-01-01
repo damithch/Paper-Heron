@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import { hasDatabase } from "@/db/client";
 import { getStats } from "@/lib/stats";
@@ -9,8 +10,16 @@ export default function Home() {
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Paper Heron</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
-          One master CV, tailored for each job. Phase 1: the database and the master CV import.
+          One master CV, tailored for each job. Phase 2: the editor with a live A4 preview and the PDF download.
         </p>
+        <nav className="flex gap-4 text-sm">
+          <Link href="/editor" className="rounded bg-zinc-900 px-3 py-1.5 text-white dark:bg-zinc-100 dark:text-zinc-900">
+            Open the editor
+          </Link>
+          <a href="/api/cv/render" className="rounded border border-zinc-300 px-3 py-1.5 dark:border-zinc-700">
+            Download the saved master CV as PDF
+          </a>
+        </nav>
       </header>
       <Suspense fallback={<p className="text-zinc-500">Loading…</p>}>
         <Status />

@@ -2,28 +2,31 @@
 
 A personal CV builder with an MCP server. Paper Heron keeps one master CV, and for each job it helps make a CV and cover letter tailored to that job. Claude does the tailoring through MCP tools; a person reviews and approves every CV, and sends every application themselves.
 
-> **Status: Phase 1 code in place (1 Jan 2027).** The Next.js app, the ten tables, the master CV import and the starter alias list are built and tested on a local Postgres. No Neon project or deployment exists yet. The rest below is the design and the build plan. Choices marked *open* are not decided.
+> **Status: Phase 2 code in place (1 Jan 2027).** The master CV editor with a live A4 preview, the first template (Heron Classic) and the PDF download with the page check, trim order and parse check are built and tested on a local Postgres. The Neon project exists with the Phase 1 tables and the master CV. There is no deployment: the app has no sign-in yet, so it only answers on your own computer (see [Security](#security)). Choices marked *open* are not decided.
 
 ## Where it stands now
 
 | Item | State |
 | --- | --- |
 | Repo | On GitHub (`damithch/Paper-Heron`), currently **public** |
-| App code | Phase 1: Next.js app, tables and migrations, master CV schema and import, alias list |
-| Neon project | Not created yet (see [Running it](#running-it)) |
-| Vercel project | Not created |
+| App code | Phase 1 (tables, master CV import, alias list) and Phase 2 (editor, live A4 preview, Heron Classic template, PDF with page check, trim order and parse check) |
+| Neon project | `paper-heron`, with the Phase 1 tables, the alias list and master CV version 1. `npm run db:seed-templates` still to run there |
+| Vercel project | Not created. No deploy until sign-in is built |
 | Architecture | Designed (this README) |
 | ATS check and score | Designed (see [ATS check and score](#ats-check-and-score)) |
-| Next step | Create the Neon project and import the master CV, then Phase 2: editor and one template |
+| Next step | Phase 3: owner-only sign-in, then the MCP server and Claude tailoring |
 
 ## Running it
 
 1. `npm install`
 2. Create a free Neon project named `paper-heron`, copy its pooled connection string, and put it in `.env.local` as `DATABASE_URL=...` (see `.env.example`).
 3. `npm run db:migrate` creates the ten tables.
-4. `npm run db:seed-aliases` loads the starter alias list.
+4. `npm run db:seed-aliases` loads the starter alias list, and `npm run db:seed-templates` writes the template settings.
 5. Put the master CV JSON in `private/` (git-ignored) and run `npm run cv:import -- private/master-cv.json`. Add `--dry-run` to check the file without saving.
-6. `npm run dev` and open http://localhost:3000 to see the counts.
+6. `npm run dev` and open http://localhost:3000, then **Open the editor**. Edit on the left, watch the A4 preview on the right, **Save** to store a new version, **Check pages** to print it and see the real page count and parse check, **Download PDF** for the file.
+7. From the command line: `npm run cv:render -- --out /tmp/cv.pdf` prints the latest saved master CV (or pass a JSON file first). Add `--pages 1` to see the trim order work, or `--must "Docker,Kubernetes"` to protect lines with those skills.
+
+PDFs are printed by headless Chromium. On Linux (and later on Vercel) the build in `@sparticuz/chromium` is used. On a Mac or Windows laptop, set `CHROMIUM_PATH` in `.env.local` to your Chrome, for example `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`.
 
 Other scripts: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run db:generate` after a change to `src/db/schema.ts`.
 
@@ -36,7 +39,19 @@ Other scripts: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm ru
 | `src/lib/skill-aliases.ts` | Starter alias list (no personal data) |
 | `scripts/import-master-cv.ts` | Validates a master CV file and saves it as a new version |
 | `scripts/seed-aliases.ts` | Loads the alias list into the database |
-| `src/app/page.tsx` | Home page with the master CV counts |
+| `src/app/page.tsx` | Home page with the master CV counts and links to the editor and the PDF |
+| `src/lib/master-cv-store.ts` | Reads the latest master CV and saves new versions |
+| `src/templates/heron-classic.tsx` | The Heron Classic template: settings, CSS, the React component, and `cvModel` (what it prints) |
+| `src/templates/index.ts` | The template list |
+| `src/lib/cv-format.ts` | Date format, link display and the PDF file name |
+| `src/app/editor/` | The editor page, its form (`editor.tsx`) and the save action |
+| `src/components/a4-preview.tsx` | Live A4 preview that splits the CV into pages the way Chromium does |
+| `src/app/api/cv/render/route.ts` | Prints a CV to PDF (POST the editor's copy, or GET the saved master CV) |
+| `src/lib/pdf/render-cv.ts` | Page check and trim order |
+| `src/lib/pdf/parse-check.ts` | Parse check on the finished PDF |
+| `src/lib/pdf/browser.ts`, `html.tsx`, `fonts.ts`, `pdf-text.ts` | Chromium, the HTML page it prints, the embedded font, and reading the PDF back with pdf.js |
+| `src/proxy.ts` | Keeps the app local-only until sign-in exists |
+| `scripts/render-cv.ts`, `scripts/seed-templates.ts` | Print a CV from the command line; save template settings |
 
 ## Goals
 
@@ -170,10 +185,12 @@ Fourteen tools. None of them can send email or apply for a job, and approving a 
 
 Trim order when a CV runs over the limit (default two pages, set per template):
 
-1. Drop the lowest-priority bullets that carry no must-have term.
-2. Never drop the only bullet that backs a must-have term; switch it to its short version instead.
-3. Switch other long bullets to their short versions, then tighten spacing slightly, within the template's limits.
-4. Re-score after every trim. If it still doesn't fit, or a must-have would be lost, stop and report what it would cut. Text is never shrunk below the template's size.
+1. Drop priority-3 bullets (the first to go) that carry no must-have term, last section first.
+2. Never drop the only bullet that backs a must-have term; switch it to its short version instead. Switch other long bullets to their short versions too.
+3. Tighten spacing, one step at a time, within the template's limits. Text size never changes.
+4. Drop priority-2 bullets without a must-have term, never an entry's last line. Priority-1 bullets are never dropped. If it still doesn't fit, stop and report it. (Phase 3 adds a re-score after every trim.)
+
+Trimming only changes the printed copy; the master CV stays as it is. The parse check also confirms the body text printed at the template's size, because Chromium quietly shrinks a whole page when something is too wide.
 
 ## ATS check and score
 
@@ -191,7 +208,7 @@ Applicant tracking systems such as Workday, Greenhouse, Lever, SmartRecruiters, 
 | Predictable entries | Title, company, location, dates on the first lines of each entry, same order every time |
 | No layout tables or text boxes | Plain CSS layout; icons always sit next to their text |
 | Clean characters | `font-variant-ligatures: none`, simple bullets, a standard sans font |
-| Sensible file | PDF, `Firstname-Lastname-CV-Company.pdf`, under 1 MB |
+| Sensible file | PDF under 1 MB, named `Firstname_Lastname_CV.pdf` for the master CV, `Firstname_Lastname_CV_Company.pdf` for a job, and `Firstname_Lastname_Cover_Letter_Company.pdf` for a letter |
 
 ### Parse check
 
@@ -263,26 +280,31 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 - PDFs are stored as private files where possible, otherwise under long random names that are never listed.
 - Job ads are untrusted text. Claude treats them as data, the server only accepts ids that exist in the master CV, and no tool can send email or apply.
 - The `events` table records who did what on each job.
-- The repo is public right now, so nothing personal goes into it: no CV content, seed files, real job ads or `.env` files.
+- The repo is public right now, so nothing personal goes into it: no CV content, seed files, rendered PDFs, real job ads or `.env` files.
+- Until the owner-only sign-in exists, `src/proxy.ts` answers only requests to localhost and refuses everything on Vercel, because the editor and PDF routes show the whole CV. Sign-in comes before any deploy.
 
 ## Roadmap
 
 | Phase | Scope |
 | --- | --- |
 | 0. Repo and design | Done: repo created, README with the architecture and the ATS plan |
-| 1. Foundation | Code done: Next.js app, the ten tables, master CV import with ids and skill tags on every bullet, the starter alias list. Left: create the Neon project and run the import |
-| 2. Editor and one template | Editor with live A4 preview, one FlowCV-quality template built to the layout rules, PDF download with page check, trim order and parse check |
-| 3. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings and shows the score with found and not-found terms |
-| 4. MCP server and Claude tailoring | The fourteen tools, OAuth for the owner only, the two-round score loop, first CVs and letters from pasted jobs |
+| 1. Foundation | Done: Next.js app, the ten tables, master CV import with ids and skill tags on every bullet, the starter alias list, Neon project with the master CV |
+| 2. Editor and one template | Code done: editor with live A4 preview, the Heron Classic template built to the layout rules, PDF download with page check, trim order and parse check |
+| 3. Sign-in, MCP server and Claude tailoring | First, owner-only sign-in for the whole app (the MCP OAuth shares it); nothing goes on Vercel before it. Then the fourteen tools, the two-round score loop, and first CVs and letters from pasted jobs. Tailoring starts when the owner asks Claude to "make CVs for the queue" |
+| 4. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings and shows the score with found and not-found terms |
 | 5. Nosy Pigeon and Loft hookup | Queue API key for Loft, *Make CV* button and CV link in Loft and the phone app, Telegram ping, score label on the card (if wanted) |
 | 6. Polish | More templates passing the same parse check, fonts and colours, the alias list growing from use |
 | Later (optional) | A scheduled check, 7:30 to 22:00 Colombo time, that asks Claude to work the queue. Not built until asked for |
 
+## Decided (1 Jan 2027)
+
+- **Repo visibility:** stays public.
+- **Which jobs get a tailored CV:** every job Loft gets, each with its own CV and cover letter.
+- **File names:** `Firstname_Lastname_CV_Company.pdf` and `Firstname_Lastname_Cover_Letter_Company.pdf`.
+
 ## Open decisions
 
-- **Which jobs get a tailored CV:** only jobs tapped *Make CV*, every liked alert, or only Pigeon's strong fits.
 - **Auto-queue from Nosy Pigeon:** whether the bot queues strong fits on its own.
-- **Repo visibility:** the repo is public now; keep it public or make it private.
 - **Stopping score:** the score at which Claude stops improving a CV (suggested 75, with the two-round cap either way).
 - **Template style:** every template single-column, or also one two-column template marked as riskier for email-only jobs.
 - **Where the score shows:** review screen only, or also on the Loft card and the Telegram ping.

@@ -11,21 +11,13 @@
 import { config } from "dotenv";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { desc } from "drizzle-orm";
-import { closeDb, getDb, schema } from "../src/db/client";
+import { closeDb } from "../src/db/client";
 import { countCv, duplicateIds, masterCvSchema, skillTags } from "../src/lib/master-cv-schema";
+import { saveMasterCvVersion } from "../src/lib/master-cv-store";
 import { skillAliases } from "../src/lib/skill-aliases";
 
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
-
-function stable(value: unknown): string {
-  return JSON.stringify(value, (_k, v) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
-      : v,
-  );
-}
 
 async function main() {
   const args = process.argv.slice(2);
@@ -66,16 +58,12 @@ async function main() {
     return;
   }
 
-  const db = getDb();
-  const [latest] = await db.select().from(schema.masterCv).orderBy(desc(schema.masterCv.version)).limit(1);
-  if (latest && stable(latest.doc) === stable(cv)) {
-    console.log(`No change: the database already holds this CV as version ${latest.version}.`);
-    return;
+  const saved = await saveMasterCvVersion(cv, { note: note ?? `Imported from ${path.basename(file)}` });
+  if (!saved.ok) {
+    console.error(saved.errors.join("\n"));
+    process.exit(1);
   }
-  const version = (latest?.version ?? 0) + 1;
-  await db.insert(schema.masterCv).values({ version, doc: cv, note: note ?? `Imported from ${path.basename(file)}` });
-  await db.insert(schema.events).values({ actor: "owner", action: "master_cv_imported", detail: { version, counts } });
-  console.log(`Saved master CV version ${version}.`);
+  console.log(saved.changed ? `Saved master CV version ${saved.version}.` : `No change: the database already holds this CV as version ${saved.version}.`);
 }
 
 main()
