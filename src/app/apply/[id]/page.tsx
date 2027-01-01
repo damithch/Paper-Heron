@@ -43,20 +43,10 @@ async function Kit({ params }: { params: PageProps<"/apply/[id]">["params"] }) {
           {kit.job.company ? <span className="text-stone-500 dark:text-zinc-400"> · {kit.job.company}</span> : null}
         </h1>
         <p className="text-sm leading-6 text-stone-600 dark:text-zinc-400">
-          Every answer comes from this job&apos;s tailored CV and cover letter, ready to copy into the application form. Nothing here fills in or
+          Every answer comes from this job&apos;s tailored CV and cover letter, in Workday&apos;s order, ready to copy into the application form. Nothing here fills in or
           sends the form. Voluntary disclosures, work authorization and declarations are yours to answer.
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {kit.cvId ? (
-            <a href={`/api/cvs/${kit.cvId}/pdf?download`} className="rounded-full bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
-              Download CV PDF
-            </a>
-          ) : null}
-          {kit.letterId ? (
-            <a href={`/api/letters/${kit.letterId}/pdf?download`} className="rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium hover:bg-stone-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
-              Download cover letter PDF
-            </a>
-          ) : null}
           {kit.job.link ? (
             <a href={kit.job.link} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
               Open the job ad ↗
@@ -72,27 +62,62 @@ async function Kit({ params }: { params: PageProps<"/apply/[id]">["params"] }) {
         </p>
       ) : (
         <>
-          <Section title="My information">
+          <Section title="My information" note="Address, phone, date of birth, citizenship, voluntary disclosures and terms are left out: answer those yourself.">
             <Fields fields={kit.personal} />
           </Section>
-          {kit.links.length ? (
-            <Section title="Links">
-              <Fields fields={kit.links} />
-            </Section>
-          ) : null}
-          {kit.summary ? (
-            <Section title="About me">
-              <Fields fields={[{ label: "Summary", value: kit.summary }]} />
-            </Section>
-          ) : null}
           {kit.work.length ? (
-            <Section title="Work experience">
+            <Section title="1. Work experience">
               <Entries entries={kit.work} />
             </Section>
           ) : null}
           {kit.education.length ? (
-            <Section title="Education">
+            <Section title="2. Education">
               <Entries entries={kit.education} />
+            </Section>
+          ) : null}
+          <Section title="3. Languages">
+            {kit.languages.length ? (
+              <Fields fields={kit.languages} />
+            ) : (
+              <p className="text-sm text-stone-600 dark:text-zinc-400">
+                Your master CV has no languages yet. Add them once in the Master CV editor&apos;s JSON tab (for example Sinhala and English with your level) and they&apos;ll show here.
+              </p>
+            )}
+          </Section>
+          {kit.skillTags.length ? (
+            <Section title="4. Skills" note="Workday takes skills one at a time: copy each tag, or the whole list.">
+              <div className="flex flex-wrap gap-1.5">
+                {kit.skillTags.map((t) => (
+                  <span key={t} className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 py-0.5 pl-2.5 pr-0.5 text-xs dark:bg-zinc-800">
+                    {t}
+                    <CopyButton value={t} label={t} />
+                  </span>
+                ))}
+              </div>
+              <Fields fields={[{ label: "All skills, comma separated", value: kit.allSkills }]} />
+            </Section>
+          ) : null}
+          {kit.links.length ? (
+            <Section title="5. Websites and LinkedIn">
+              <Fields fields={kit.links} />
+            </Section>
+          ) : null}
+          <Section title="6. CV and cover letter">
+            <div className="flex flex-wrap gap-2">
+              <a href={`/api/cvs/${kit.cvId}/pdf?download`} className="rounded-full bg-teal-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-teal-800">
+                Download CV PDF
+              </a>
+              {kit.letterId ? (
+                <a href={`/api/letters/${kit.letterId}/pdf?download`} className="rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium hover:bg-stone-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+                  Download cover letter PDF
+                </a>
+              ) : null}
+            </div>
+            {kit.letter ? <Fields fields={[{ label: "Cover letter text", value: kit.letter }]} /> : null}
+          </Section>
+          {kit.summary ? (
+            <Section title="About me">
+              <Fields fields={[{ label: "Summary", value: kit.summary }]} />
             </Section>
           ) : null}
           {kit.projects.length ? (
@@ -100,26 +125,17 @@ async function Kit({ params }: { params: PageProps<"/apply/[id]">["params"] }) {
               <Entries entries={kit.projects} />
             </Section>
           ) : null}
-          {kit.skills.length ? (
-            <Section title="Skills">
-              <Fields fields={[{ label: "All skills, comma separated", value: kit.allSkills }, ...kit.skills]} />
-            </Section>
-          ) : null}
         </>
       )}
-      {kit.letter ? (
-        <Section title="Cover letter">
-          <Fields fields={[{ label: "Letter text", value: kit.letter }]} />
-        </Section>
-      ) : null}
     </>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
       <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+      {note ? <p className="-mt-2 text-xs text-stone-500 dark:text-zinc-500">{note}</p> : null}
       {children}
     </section>
   );
@@ -133,6 +149,7 @@ function Fields({ fields }: { fields: KitField[] }) {
           <div className="min-w-0 flex-1">
             <dt className="text-xs text-stone-500 dark:text-zinc-500">{f.label}</dt>
             <dd className="whitespace-pre-wrap break-words text-sm">{f.value}</dd>
+            {f.hint ? <dd className="mt-0.5 text-xs text-amber-700 dark:text-amber-400">{f.hint}</dd> : null}
           </div>
           <CopyButton value={f.value} label={f.label} />
         </div>

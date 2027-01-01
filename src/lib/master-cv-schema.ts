@@ -83,6 +83,12 @@ export const skillGroupSchema = z.object({
   keywords: z.array(z.string().min(1)),
 });
 
+/** JSON Resume's languages, e.g. { language: "English", fluency: "Professional working" }. */
+export const languageSchema = z.object({
+  language: z.string().min(1),
+  fluency: z.string().optional(),
+});
+
 export const referenceSchema = z.object({
   id,
   name: z.string(),
@@ -105,6 +111,7 @@ export const masterCvSchema = z.object({
   skills: z.array(skillGroupSchema).default([]),
   projects: z.array(projectSchema).default([]),
   references: z.array(referenceSchema).default([]),
+  languages: z.array(languageSchema).optional(),
   meta: z
     .object({
       source: z.string().optional(),

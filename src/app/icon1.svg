@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#fbf8f1"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#1f4e79" stroke-opacity="0.18" stroke-width="3"/>
+  <g fill="#1f4e79">
+    <!-- beak -->
+    <path d="M31 14.5 L50 17.5 L31 19.5 Z"/>
+    <!-- head -->
+    <circle cx="28.5" cy="16.5" r="4.5"/>
+    <!-- crest plume -->
+    <path d="M25 14 Q19 11.5 15.5 13.5 Q20 14 24.5 17 Z"/>
+    <!-- S neck -->
+    <path d="M25 18 C19.5 22.5 20 28 25.5 31 C29 33 28.5 36 25 38.5 L31.5 40 C35.5 36 35.5 31 31 27.5 C27.5 25 28 22 31.5 19.5 Z"/>
+    <!-- body and tail -->
+    <path d="M24 37 C31 33.5 41 34 46 39 L52 46 L42.5 44.5 C36 46 28 45 24 41 Z"/>
+  </g>
+  <g stroke="#1f4e79" stroke-width="3.2" stroke-linecap="round" fill="none">
+    <path d="M34 44.5 L32.5 56"/>
+    <path d="M38.5 44.5 L40.5 56"/>
+  </g>
+</svg>

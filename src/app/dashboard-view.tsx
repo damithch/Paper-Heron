@@ -290,8 +290,7 @@ function JobCard({ job }: { job: ViewJob }) {
 }
 
 function SkillGapsPanel({ data }: { data: NonNullable<ViewSkillGaps> }) {
-  const top = data.gaps.slice(0, 12);
-  const rest = data.gaps.slice(12);
+  const top = data.gaps.slice(0, 6);
   const max = Math.max(1, ...data.gaps.map((g) => g.jobs));
   const Row = ({ g }: { g: NonNullable<ViewSkillGaps>["gaps"][number] }) => (
     <li className="flex flex-col gap-1">
@@ -331,16 +330,9 @@ function SkillGapsPanel({ data }: { data: NonNullable<ViewSkillGaps> }) {
               <Row key={g.key} g={g} />
             ))}
           </ul>
-          {rest.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">Show {rest.length} more</summary>
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {rest.map((g) => (
-                  <Row key={g.key} g={g} />
-                ))}
-              </ul>
-            </details>
-          )}
+          <Link href="/skills" className="self-start text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">
+            See all {data.totalOpen} skill gaps and the jobs they came from →
+          </Link>
         </>
       ) : (
         <p className="text-sm text-stone-600 dark:text-zinc-400">No open gaps. Scored jobs will list the skills they asked for that your master CV can&apos;t back.</p>

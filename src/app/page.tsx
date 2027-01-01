@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { TopBar } from "@/components/top-bar";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { hasDatabase } from "@/db/client";
@@ -15,58 +15,13 @@ export const metadata = { title: "Dashboard · Paper Heron" };
 export default function Home() {
   return (
     <div className="flex min-h-full flex-1 flex-col bg-stone-50 font-sans text-stone-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <TopBar />
+      <TopBar current="dashboard" />
       <main id="main" className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 pb-16 pt-8 sm:px-6">
         <Suspense fallback={<Skeleton />}>
           <Content />
         </Suspense>
       </main>
     </div>
-  );
-}
-
-function TopBar() {
-  return (
-    <header className="sticky top-0 z-20 border-b border-stone-200/80 bg-stone-50/80 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/80">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:rounded focus:bg-teal-700 focus:px-3 focus:py-1.5 focus:text-white">
-        Skip to content
-      </a>
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight" aria-label="Paper Heron dashboard">
-          <HeronMark />
-          <span className="hidden sm:inline">Paper Heron</span>
-        </Link>
-        <nav aria-label="Main" className="ml-auto flex items-center gap-1 text-sm">
-          <Link
-            href="/"
-            aria-current="page"
-            className="rounded-full bg-stone-900 px-3 py-1.5 font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-          >
-            Dashboard
-          </Link>
-          <Link href="/editor" className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
-            Master CV
-          </Link>
-          <form method="post" action="/logout">
-            <button className="rounded-full px-3 py-1.5 text-stone-600 hover:bg-stone-200/70 hover:text-stone-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
-              Sign out
-            </button>
-          </form>
-        </nav>
-      </div>
-    </header>
-  );
-}
-
-/** An original mark: a folded-paper heron made of three triangles. */
-function HeronMark() {
-  return (
-    <svg viewBox="0 0 32 32" className="h-7 w-7" aria-hidden="true">
-      <rect width="32" height="32" rx="8" className="fill-teal-700 dark:fill-teal-500" />
-      <path d="M9 23 L17 9 L19 17 Z" fill="white" fillOpacity="0.95" />
-      <path d="M17 9 L24 11 L19 12.5 Z" fill="white" fillOpacity="0.7" />
-      <path d="M9 23 L19 17 L22 24 Z" fill="white" fillOpacity="0.55" />
-    </svg>
   );
 }
 
