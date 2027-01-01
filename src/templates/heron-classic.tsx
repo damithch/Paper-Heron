@@ -141,7 +141,8 @@ export function cvModel(cv: MasterCv, options: RenderOptions = {}): CvModel {
         lines: [],
         bullets: bullets(p.highlights),
         tech: p.tech?.length ? p.tech.join(", ") : undefined,
-        link: p.url ? { text: displayUrl(p.url), href: hrefFor(p.url), note: p.urlNote } : undefined,
+        // Printed as written (the original keeps ".git"), without the https:// part.
+        link: p.url ? { text: p.url.replace(/^https?:\/\//, ""), href: hrefFor(p.url), note: p.urlNote } : undefined,
       })),
     });
 
@@ -184,18 +185,20 @@ html, body { margin: 0; padding: 0; background: #fff; }` : ""}
 .ph-cv * { box-sizing: border-box; margin: 0; padding: 0; }
 .ph-cv a { color: inherit; text-decoration: none; }
 .ph-head { display: flex; align-items: flex-start; gap: 6mm; }
-.ph-head-main { flex: 1 1 auto; min-width: 0; padding-top: 0.6mm; }
-.ph-name { font-size: 23pt; font-weight: 700; line-height: 1.12; letter-spacing: 0.01em; }
-.ph-label { font-size: 14pt; font-style: italic; line-height: 1.2; margin-top: ${pt(3)}; }
-.ph-contact { display: flex; flex-wrap: wrap; column-gap: 7.5mm; row-gap: ${pt(7)}; margin-top: ${pt(9)}; }
-.ph-ci { display: inline-flex; align-items: center; gap: 2.2mm; white-space: nowrap; }
-.ph-ci svg { width: 3.4mm; height: 3.4mm; flex: none; fill: ${ink}; }
-.ph-photo { flex: none; width: 29mm; height: 29mm; border-radius: 50%; object-fit: cover; display: block; }
-.ph-sec { margin-top: ${pt(12)}; }
-.ph-head + .ph-sec { margin-top: ${pt(13)}; }
+.ph-head-main { flex: 1 1 auto; min-width: 0; }
+.ph-name { font-size: 23pt; font-weight: 700; line-height: 1.05; letter-spacing: 0.01em; }
+.ph-label { font-size: 14pt; font-style: italic; line-height: 1.2; margin-top: ${pt(2.6)}; }
+/* Three columns as wide as their first-row items, like the original; long items span two. */
+.ph-contact { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 30pt; row-gap: ${pt(7)}; margin-top: ${pt(8.3)}; }
+.ph-ci-wide { grid-column: span 2; }
+.ph-ci { display: inline-flex; align-items: center; gap: 7.8pt; white-space: nowrap; }
+.ph-ci svg { width: 8.2pt; height: 8.2pt; flex: none; fill: ${ink}; }
+.ph-photo { flex: none; width: 24mm; height: 24mm; border-radius: 50%; object-fit: cover; display: block; }
+.ph-sec { margin-top: ${pt(12.8)}; }
+.ph-head + .ph-sec { margin-top: ${pt(12.3)}; }
 .ph-sec > h2 {
   font-size: 12.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.045em; line-height: 1.2;
-  border-bottom: 0.75pt solid ${ink}; padding-bottom: ${pt(2)}; margin-bottom: ${pt(6)};
+  border-bottom: 1.1pt solid ${ink}; padding-bottom: ${pt(0.4)}; margin-bottom: ${pt(6)};
   break-after: avoid; page-break-after: avoid;
 }
 .ph-entry, .ph-block { break-inside: avoid; page-break-inside: avoid; }
@@ -204,12 +207,12 @@ html, body { margin: 0; padding: 0; background: #fff; }` : ""}
 .ph-title { font-weight: 700; }
 .ph-date { white-space: nowrap; font-variant-numeric: lining-nums; }
 .ph-org { font-style: italic; }
-.ph-cv ul { padding-left: 12pt; list-style: disc; }
-.ph-cv li { padding-left: 0.5mm; }
+.ph-cv ul { padding-left: 12pt; list-style: disc; margin-top: ${pt(0.8)}; }
 .ph-desc { margin-top: ${pt(1)}; }
-.ph-tech { font-size: 9pt; margin-top: ${pt(1.5)}; }
+.ph-tech { font-size: 9pt; line-height: ${(1.25 + 0.15 * s).toFixed(3)}; }
+.ph-bar { padding: 0 0.45em; }
 .ph-tech b { font-weight: 700; }
-.ph-skills { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10pt; row-gap: ${pt(6)}; }
+.ph-skills { display: grid; grid-template-columns: 1fr 1fr; column-gap: 19pt; row-gap: ${pt(6)}; }
 .ph-skill-name { font-weight: 700; }
 .ph-ref-name b { font-weight: 700; }
 .ph-ref-name i { font-style: italic; }
@@ -238,11 +241,10 @@ const ICONS: Record<Exclude<ContactKind, "email">, ReactNode> = {
 
 function ContactIcon({ kind }: { kind: ContactKind }) {
   if (kind === "email")
-    // A solid card with a white fold line.
+    // A solid card, as on the original.
     return (
       <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M0 2.5h16v11H0z" />
-        <path d="M.6 3.1 8 8.7l7.4-5.6" fill="none" stroke="#fff" strokeWidth="1.3" />
+        <path d="M0 3.2h16v9.6H0z" />
       </svg>
     );
   return (
@@ -300,7 +302,7 @@ function Entry({ e, style }: { e: ModelEntry; style: TemplateSettings["projectSt
               <b>Tech:</b> {e.tech}
             </>
           ) : null}
-          {e.tech && e.link ? " | " : ""}
+          {e.tech && e.link ? <span className="ph-bar">|</span> : ""}
           {e.link ? (
             <>
               <b>Repo:</b> <a href={e.link.href}>{e.link.text}</a>
@@ -334,7 +336,7 @@ export function HeronClassic({ cv, settings, options, photo }: TemplateProps) {
           {model.label ? <p className="ph-label">{model.label}</p> : null}
           <div className="ph-contact">
             {model.contact.map((c) => (
-              <span key={c.text} className="ph-ci">
+              <span key={c.text} className={c.text.length > 30 ? "ph-ci ph-ci-wide" : "ph-ci"}>
                 <ContactIcon kind={c.kind} />
                 {c.href ? <a href={c.href}>{c.text}</a> : <span>{c.text}</span>}
               </span>
