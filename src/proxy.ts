@@ -6,7 +6,8 @@
  * - Otherwise every page and API route needs the owner's session cookie. Pages without it go to
  *   /login; API routes get 401.
  * - Open without a session: the sign-in page and GitHub sign-in routes, the OAuth discovery and token endpoints that MCP
- *   clients call, and /api/mcp, which checks its own OAuth bearer token.
+ *   clients call, /api/mcp, which checks its own OAuth bearer token, and /api/intake/*, which checks
+ *   Loft's shared secret.
  *
  * Route handlers and server actions check the session again; this is the first line, not the only one.
  */
@@ -17,7 +18,8 @@ import { verifySessionValue } from "@/lib/auth/session";
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 const OPEN_PATHS = ["/login", "/auth/github", "/auth/github/callback", "/oauth/register", "/oauth/token", "/api/mcp"];
-const OPEN_PREFIXES = ["/.well-known/"];
+// /api/intake/ is Loft's server-to-server door; each route checks the LOFT_INTAKE_SECRET bearer token.
+const OPEN_PREFIXES = ["/.well-known/", "/api/intake/"];
 
 function isOpen(pathname: string): boolean {
   return OPEN_PATHS.includes(pathname) || OPEN_PREFIXES.some((p) => pathname.startsWith(p));

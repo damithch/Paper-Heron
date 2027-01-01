@@ -9,7 +9,14 @@ const nextConfig: NextConfig = {
   // Chromium, Playwright's browsers.json and pdf.js's worker (loaded on demand to read PDFs back).
   // The keys are globs, so "[id]" must be escaped or it is read as a character class.
   outputFileTracingIncludes: Object.fromEntries(
-    ["/api/cv/render", "/api/cvs/\\[id\\]/pdf", "/api/letters/\\[id\\]/pdf", "/api/mcp"].map((route) => [
+    [
+      "/api/cv/render",
+      "/api/cvs/\\[id\\]/pdf",
+      "/api/letters/\\[id\\]/pdf",
+      "/api/mcp",
+      "/api/intake/jobs/\\[fp\\]/cv",
+      "/api/intake/jobs/\\[fp\\]/cover-letter",
+    ].map((route) => [
       route,
       [
         "./node_modules/@fontsource/inter/*.css",

@@ -80,7 +80,7 @@ Paper Heron is **one Next.js app on Vercel**. That one app holds:
 
 | Part | Route / place | What it does |
 | --- | --- | --- |
-| Job queue API | `/api/jobs` | Takes jobs in (from Loft, a pasted ad, or later from Nosy Pigeon) and reports their status |
+| Loft intake API | `/api/intake/jobs` | Takes jobs in from Loft (server to server, shared secret), reports their status and hands over the ready PDFs |
 | MCP server | `/api/mcp` | The tools Claude uses to read jobs and the master CV, save picks and render PDFs. OAuth sign-in, owner only |
 | Editor and review | web UI | Edit the master CV with a live A4 preview; review, edit and approve tailored CVs |
 | PDF renderer | serverless function | Headless Chromium prints the same React template the preview shows, then counts pages and runs the parse check |
@@ -280,9 +280,12 @@ It approximates, not copies, a real ATS: each vendor has its own parser and skil
 Paper Heron sits beside the existing Nosy Pigeon job-alert bot and its Loft dashboard. They only hand jobs over:
 
 - **Link key:** Nosy Pigeon's job fingerprint (`fp`). `jobs.pigeon_fp` is unique, so one job never gets two queue rows.
-- **Loft calls Paper Heron's API** from its server (never from the phone app): `POST /api/jobs` to queue, `GET /api/jobs?fp=…` for status, CV link and letter.
+- **Loft calls Paper Heron's intake API** from its server (never from the phone app or a browser), with `Authorization: Bearer <LOFT_INTAKE_SECRET>`:
+  - `POST /api/intake/jobs` queues a job (idempotent on `fingerprint`; 201 new, 200 already there).
+  - `GET /api/intake/jobs/{fingerprint}` returns the status and, once ready, the score and both file names.
+  - `GET /api/intake/jobs/{fingerprint}/cv` and `/cover-letter` return the PDF bytes. Loft passes them on behind its own sign-in, so the PDFs are never at a public or shareable address.
 - **Separate databases, no shared credentials.** They talk only through the queue API.
-- **No change to Nosy Pigeon in the first build.** Loft later gets a *Make CV* button and the CV link on its cards. Auto-queueing from Pigeon is *open*.
+- **Every Loft job gets a CV and cover letter.** Loft pushes each alert to the intake; Claude works the queue when the owner says "make CVs for the queue".
 - **Telegram:** the "CV ready" ping goes through the same bot, using Paper Heron's own copy of the token as a secret.
 
 ## Tech stack
