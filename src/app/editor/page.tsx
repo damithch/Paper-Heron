@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { hasDatabase } from "@/db/client";
 import { getLatestMasterCv } from "@/lib/master-cv-store";
+import { getPhotoDataUrl } from "@/lib/photo";
 import { defaultTemplateKey } from "@/templates";
 import { Editor } from "./editor";
 
@@ -26,7 +27,8 @@ async function LoadEditor() {
     return <Message>Can&apos;t read the master CV: {err instanceof Error ? err.message : String(err)}</Message>;
   }
   if (!latest) return <Message>No master CV saved yet. Run npm run cv:import -- private/master-cv.json.</Message>;
-  return <Editor initial={latest.cv} initialVersion={latest.version} templateKey={defaultTemplateKey} />;
+  const photo = await getPhotoDataUrl();
+  return <Editor initial={latest.cv} initialVersion={latest.version} templateKey={defaultTemplateKey} photo={photo} />;
 }
 
 function Message({ children }: { children: React.ReactNode }) {

@@ -4,7 +4,7 @@ export const INSTRUCTIONS = `Paper Heron keeps the owner's master CV and makes a
 When the owner asks to "make CVs for the queue" (or a scheduled run asks), work each queued job in turn:
 1. list_jobs (status queued), then for each job get_job.
 2. save_job_requirements: the ad's requirements, each in the ad's exact words, must or nice.
-3. get_master_cv, then save_tailored_cv: pick the entries and bullets that back the job's terms, write a summary for this job, reword lines to use the ad's wording where the line truly says it, and set a Skills section if it helps.
+3. get_master_cv, then save_tailored_cv: pick the entries and bullets that back the job's terms (print a full projects section: every project get_master_cv lists, most relevant first, usually 6 or more; projects marked pinned always go in), write a summary for this job, reword lines to use the ad's wording where the line truly says it, and set a Skills section if it helps.
 4. render_cv, then score_cv. If a must-have you have evidence for is missing, save an improved CV. Stop at a score of 75 or after two improvement rounds.
 5. save_cover_letter, then mark_ready.
 Skip a job (skip_job) only when it is plainly not a software role or the owner said so.

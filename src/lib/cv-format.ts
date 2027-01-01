@@ -1,17 +1,15 @@
 /** Small formatting helpers shared by the templates, the PDF renderer and the parse check. */
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "2025-09" -> "Sep 2025", "2023" -> "2023". */
+/** "2025-09" -> "09/2025", "2023" -> "2023" (the owner's original CV uses MM/YYYY). */
 export function formatDate(iso: string | undefined): string {
   if (!iso) return "";
   const [year, month] = iso.split("-");
   if (!month) return year;
-  return `${MONTHS[Number(month) - 1]} ${year}`;
+  return `${month.padStart(2, "0")}/${year}`;
 }
 
 /**
- * The one date format every template uses: "Sep 2025 – Mar 2026", "Sep 2025 – Present" (start
+ * The one date format every template uses: "09/2025 – 03/2026", "09/2025 – Present" (start
  * with no end), "2020" (end only).
  */
 export function formatRange(start?: string, end?: string): string {
@@ -24,7 +22,7 @@ export function formatRange(start?: string, end?: string): string {
 
 /** The pattern the parse check uses to confirm every printed date range follows the one format. */
 export const DATE_RANGE_PATTERN =
-  /^((Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) )?\d{4}( – (((Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) )?\d{4}|Present))?$/;
+  /^((0[1-9]|1[0-2])\/)?\d{4}( – (((0[1-9]|1[0-2])\/)?\d{4}|Present))?$/;
 
 /** "https://www.linkedin.com/in/someone/" -> "linkedin.com/in/someone". */
 export function displayUrl(url: string): string {

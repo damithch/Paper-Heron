@@ -67,6 +67,10 @@ export const projectSchema = z.object({
   urlNote: z.string().optional(),
   startDate: isoDate.optional(),
   endDate: isoDate.optional(),
+  /** Always printed on tailored CVs (the owner asked for it to stay). */
+  pinned: z.boolean().optional(),
+  /** Kept in the master CV but never printed, on the master CV or a tailored one. */
+  hidden: z.boolean().optional(),
 });
 
 export const skillGroupSchema = z.object({

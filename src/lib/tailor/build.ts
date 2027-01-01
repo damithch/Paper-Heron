@@ -21,7 +21,11 @@ export const tailorInput = z.object({
   label: z.string().max(90).optional().describe("Headline under the name. Keep it truthful; defaults to the master CV's"),
   summary: z.string().min(40).max(800).describe("Summary written for this job, backed by the master CV"),
   experience: z.array(entryPick).describe("Work entries to print, in order"),
-  projects: z.array(entryPick).describe("Projects to print, in order (3 to 5 is usual)"),
+  projects: z
+    .array(entryPick)
+    .describe(
+      "Projects to print, most relevant first. Print as many as fit (the owner wants a full projects section: every project that isn't hidden, usually 6 or more). Pinned projects are always printed; hidden ones never.",
+    ),
   education: z.array(entryPick).optional().describe("Defaults to every education entry with its bullets"),
   rewrites: z
     .array(z.object({ bullet_id: z.string(), text: z.string().min(10).max(400) }))
@@ -109,7 +113,20 @@ export function buildTailoredCv(master: MasterCv, input: TailorInput, ctx: { ali
   };
 
   const work = pickSection("work", input.experience, "experience");
-  const projects = pickSection("projects", input.projects, "projects");
+  // Projects the owner hid are never printed; pinned ones always are.
+  for (const p of input.projects) {
+    if (master.projects.find((e) => e.id === p.id)?.hidden) errors.push(`${p.id} is hidden in the master CV (the owner doesn't want it shown).`);
+  }
+  const projectPicks = [...input.projects];
+  for (const pinned of master.projects.filter((e) => e.pinned && !e.hidden)) {
+    if (projectPicks.some((p) => p.id === pinned.id)) continue;
+    projectPicks.push({ id: pinned.id, bullets: pinned.highlights.map((b) => b.id) });
+    warnings.push(`${pinned.id} is pinned by the owner, so it was added with all its lines.`);
+  }
+  const projects = pickSection("projects", projectPicks, "projects");
+  const visibleProjects = master.projects.filter((e) => !e.hidden).length;
+  if (projects.length < Math.min(6, visibleProjects))
+    warnings.push(`Only ${projects.length} projects are printed; the owner wants a full projects section (${Math.min(6, visibleProjects)} or more). Add more unless the page limit is the problem.`);
   const education = pickSection("education", input.education, "education");
 
   for (const bid of rewrites.keys()) if (!usedRewrites.has(bid)) errors.push(`Rewording for ${bid}, but that bullet isn't picked.`);

@@ -57,7 +57,8 @@ export function createMcpServer(origin: string): McpServer {
         version,
         basics,
         work: cv.work,
-        projects: cv.projects,
+        // Hidden projects are left out: the owner doesn't want them on any CV.
+        projects: cv.projects.filter((p) => !p.hidden),
         education: cv.education,
         skills: cv.skills,
         evidence_skills: skillTags(cv),

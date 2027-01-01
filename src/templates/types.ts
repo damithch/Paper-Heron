@@ -42,4 +42,6 @@ export type TemplateProps = {
   cv: MasterCv;
   settings: TemplateSettings;
   options?: RenderOptions;
+  /** The owner's photo as a data: URL. Shown top right when the template has a photo spot. */
+  photo?: string;
 };

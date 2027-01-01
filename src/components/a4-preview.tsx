@@ -7,9 +7,10 @@
  * The preview's page count is a close estimate. "Check pages" asks the server for the real count
  * from the printed PDF.
  */
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
+import "@fontsource/alegreya/400.css";
+import "@fontsource/alegreya/400-italic.css";
+import "@fontsource/alegreya/700.css";
+import "@fontsource/alegreya/700-italic.css";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MasterCv } from "@/lib/master-cv-schema";
 import { getTemplate, type RenderOptions } from "@/templates";
@@ -43,12 +44,14 @@ export function A4Preview({
   options,
   zoom = 1,
   onPages,
+  photo,
 }: {
   cv: MasterCv;
   templateKey: string;
   options?: RenderOptions;
   zoom?: number;
   onPages?: (pages: number) => void;
+  photo?: string;
 }) {
   const { settings, Component, css } = getTemplate(templateKey);
   const m = settings.marginsMm;
@@ -76,7 +79,7 @@ export function A4Preview({
     return () => {
       cancelled = true;
     };
-  }, [cv, options, templateKey, pageHeight, onPages]);
+  }, [cv, options, templateKey, pageHeight, onPages, photo]);
 
   const pageCss = css(settings, options, false);
   return (
@@ -88,7 +91,7 @@ export function A4Preview({
         aria-hidden
         style={{ position: "absolute", left: -10000, top: 0, width: contentWidth, visibility: "hidden" }}
       >
-        <Component cv={cv} settings={settings} options={options} />
+        <Component cv={cv} settings={settings} options={options} photo={photo} />
       </div>
       <div style={{ zoom }} className="flex flex-col items-center gap-6">
         {layout.starts.map((start, i) => {
@@ -106,7 +109,7 @@ export function A4Preview({
               >
                 <div style={{ height: Math.max(0, end - start), overflow: "hidden" }}>
                   <div style={{ transform: `translateY(${-start}px)` }}>
-                    <Component cv={cv} settings={settings} options={options} />
+                    <Component cv={cv} settings={settings} options={options} photo={photo} />
                   </div>
                 </div>
               </div>

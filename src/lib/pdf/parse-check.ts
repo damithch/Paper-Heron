@@ -47,7 +47,8 @@ export function parseCheck(
   }
 
   // Headings: each one is its own line of text, in page order.
-  const headingIdx = model.sections.map((s) => stream.findIndex((i) => i.str.trim() === s.heading));
+  // Case-insensitive: a template may print headings in capitals.
+  const headingIdx = model.sections.map((s) => stream.findIndex((i) => i.str.trim().toLowerCase() === s.heading.toLowerCase()));
   const found = headingIdx.every((i) => i >= 0);
   const ordered = found && headingIdx.every((v, k) => k === 0 || v > headingIdx[k - 1]);
   const missing = model.sections.filter((_, k) => headingIdx[k] < 0).map((s) => s.heading);

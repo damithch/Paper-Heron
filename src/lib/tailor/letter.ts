@@ -10,7 +10,7 @@
 import type { MasterCv } from "@/lib/master-cv-schema";
 import { displayUrl, pdfFileName } from "@/lib/cv-format";
 import { printPdf } from "@/lib/pdf/browser";
-import { interFontFaces } from "@/lib/pdf/fonts";
+import { fontFaces } from "@/lib/pdf/fonts";
 import { readPdf } from "@/lib/pdf/pdf-text";
 import { backed, claims, newNumbers, numbersIn, type AliasIndex, type Evidence, type Term } from "./skills";
 
@@ -51,13 +51,13 @@ export async function letterHtml(master: MasterCv, body: string, opts: { company
     .map((p) => `<p>${esc(p.trim()).replace(/\n/g, "<br>")}</p>`)
     .join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(b.name)} Cover Letter</title>
-<style>${await interFontFaces()}
+<style>${await fontFaces("Alegreya")}
 @page { size: A4; margin: 20mm 20mm 18mm 20mm; }
 html, body { margin: 0; padding: 0; background: #fff; }
-.l { font-family: "Inter", Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: #1d2125; font-variant-ligatures: none; }
-.l h1 { font-size: 20pt; font-weight: 700; margin: 0; color: #111418; }
-.l .label { font-size: 11pt; font-weight: 600; color: #1f4e79; margin-top: 1mm; }
-.l .contact { color: #3b424a; margin-top: 1.5mm; }
+.l { font-family: "Alegreya", Georgia, serif; font-size: 11pt; line-height: 1.5; color: #111111; font-variant-ligatures: none; }
+.l h1 { font-size: 23pt; font-weight: 700; margin: 0; color: #111111; }
+.l .label { font-size: 14pt; font-style: italic; color: #111111; margin-top: 1mm; }
+.l .contact { color: #111111; margin-top: 2mm; }
 .l .nw { white-space: nowrap; }
 .l .date { margin-top: 9mm; }
 .l .to { margin-top: 1mm; }

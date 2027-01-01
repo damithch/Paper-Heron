@@ -49,10 +49,13 @@ export function Editor({
   initial,
   initialVersion,
   templateKey,
+  photo,
 }: {
   initial: MasterCv;
   initialVersion: number;
   templateKey: string;
+  /** The owner's photo as a data: URL, when one is saved. */
+  photo?: string;
 }) {
   const [cv, setCv] = useState<MasterCv>(initial);
   const [saved, setSaved] = useState({ version: initialVersion, json: JSON.stringify(initial) });
@@ -190,7 +193,7 @@ export function Editor({
             </label>
           </div>
           {reportData ? <Report report={reportData} onClose={() => setReport(null)} /> : null}
-          <A4Preview cv={preview} templateKey={templateKey} zoom={zoom} onPages={onPages} />
+          <A4Preview cv={preview} templateKey={templateKey} zoom={zoom} onPages={onPages} photo={photo} />
         </section>
       </div>
     </div>

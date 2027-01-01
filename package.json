@@ -19,6 +19,7 @@
     "cv:render": "tsx scripts/render-cv.ts"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^6.0.2",
     "@fontsource/inter": "^6.0.2",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@neondatabase/serverless": "^1.2.2",

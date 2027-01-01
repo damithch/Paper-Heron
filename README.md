@@ -233,12 +233,12 @@ Applicant tracking systems such as Workday, Greenhouse, Lever, SmartRecruiters, 
 | --- | --- |
 | Real, selectable text | Chromium prints HTML to PDF with fonts embedded; no text inside images or SVG |
 | One reading order | Main content in one column; any side strip comes after it in the HTML |
-| Standard headings | Summary, Experience, Projects, Education, Skills, Certifications |
+| Standard headings | About Me (summary), Experience, Education, Skills, Projects, References; printed in capitals, read back case-insensitively |
 | Contact in the body | Name, email, phone, city, LinkedIn and GitHub as plain text at the top of page 1, not in a page header or footer |
-| One date format | `Jan 2025 – Jun 2025`, `Present` for current |
+| One date format | `09/2025 – 03/2026` (as on the owner's own CV), `Present` for current |
 | Predictable entries | Title, company, location, dates on the first lines of each entry, same order every time |
-| No layout tables or text boxes | Plain CSS layout; icons always sit next to their text |
-| Clean characters | `font-variant-ligatures: none`, simple bullets, a standard sans font |
+| No layout tables or text boxes | Plain CSS layout; icons always sit next to their text. The owner's photo (round, top right) is loaded from the database at render time and never stored in this repo |
+| Clean characters | `font-variant-ligatures: none`, simple bullets, an embedded font (Heron Classic uses Alegreya, matching the owner's CV) |
 | Sensible file | PDF under 1 MB, named `Firstname_Lastname_CV.pdf` for the master CV, `Firstname_Lastname_CV_Company.pdf` for a job, and `Firstname_Lastname_Cover_Letter_Company.pdf` for a letter |
 
 ### Parse check
