@@ -13,8 +13,7 @@
     "db:seed-aliases": "tsx scripts/seed-aliases.ts",
     "db:seed-templates": "tsx scripts/seed-templates.ts",
     "cv:import": "tsx scripts/import-master-cv.ts",
-    "cv:render": "tsx scripts/render-cv.ts",
-    "auth:hash": "tsx scripts/hash-password.ts"
+    "cv:render": "tsx scripts/render-cv.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^6.0.2",

@@ -1,11 +1,11 @@
 /**
  * Owner-only gate for the whole app.
  *
- * - If sign-in isn't set up (AUTH_SECRET or OWNER_PASSWORD_HASH missing), the app stays
- *   local-only as before: 503 on Vercel, and only localhost requests get through elsewhere.
+ * - If sign-in isn't set up (AUTH_SECRET, the GitHub app settings or OWNER_GITHUB_ID missing),
+ *   the app stays locked: 503 on Vercel, and only localhost requests get through elsewhere.
  * - Otherwise every page and API route needs the owner's session cookie. Pages without it go to
  *   /login; API routes get 401.
- * - Open without a session: the sign-in page, the OAuth discovery and token endpoints that MCP
+ * - Open without a session: the sign-in page and GitHub sign-in routes, the OAuth discovery and token endpoints that MCP
  *   clients call, and /api/mcp, which checks its own OAuth bearer token.
  *
  * Route handlers and server actions check the session again; this is the first line, not the only one.
@@ -16,7 +16,7 @@ import { verifySessionValue } from "@/lib/auth/session";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
-const OPEN_PATHS = ["/login", "/oauth/register", "/oauth/token", "/api/mcp"];
+const OPEN_PATHS = ["/login", "/auth/github", "/auth/github/callback", "/oauth/register", "/oauth/token", "/api/mcp"];
 const OPEN_PREFIXES = ["/.well-known/"];
 
 function isOpen(pathname: string): boolean {
