@@ -2,19 +2,41 @@
 
 A personal CV builder with an MCP server. Paper Heron keeps one master CV, and for each job it helps make a CV and cover letter tailored to that job. Claude does the tailoring through MCP tools; a person reviews and approves every CV, and sends every application themselves.
 
-> **Status: planning (30 Dec 2026).** The repo holds only this README. No app code, database or deployment exists yet. Everything below is the proposed design and the build plan. Choices marked *open* are not decided.
+> **Status: Phase 1 code in place (1 Jan 2027).** The Next.js app, the ten tables, the master CV import and the starter alias list are built and tested on a local Postgres. No Neon project or deployment exists yet. The rest below is the design and the build plan. Choices marked *open* are not decided.
 
 ## Where it stands now
 
 | Item | State |
 | --- | --- |
-| Repo | Created on GitHub (`damithch/Paper-Heron`), currently **public**, holding only this README |
-| App code | Not started |
-| Neon project | Not created |
+| Repo | On GitHub (`damithch/Paper-Heron`), currently **public** |
+| App code | Phase 1: Next.js app, tables and migrations, master CV schema and import, alias list |
+| Neon project | Not created yet (see [Running it](#running-it)) |
 | Vercel project | Not created |
 | Architecture | Designed (this README) |
 | ATS check and score | Designed (see [ATS check and score](#ats-check-and-score)) |
-| Next step | Phase 1: Next.js app, Neon project, tables, and the master CV import |
+| Next step | Create the Neon project and import the master CV, then Phase 2: editor and one template |
+
+## Running it
+
+1. `npm install`
+2. Create a free Neon project named `paper-heron`, copy its pooled connection string, and put it in `.env.local` as `DATABASE_URL=...` (see `.env.example`).
+3. `npm run db:migrate` creates the ten tables.
+4. `npm run db:seed-aliases` loads the starter alias list.
+5. Put the master CV JSON in `private/` (git-ignored) and run `npm run cv:import -- private/master-cv.json`. Add `--dry-run` to check the file without saving.
+6. `npm run dev` and open http://localhost:3000 to see the counts.
+
+Other scripts: `npm run typecheck`, `npm run lint`, `npm run build`, and `npm run db:generate` after a change to `src/db/schema.ts`.
+
+| Path | What it is |
+| --- | --- |
+| `src/db/schema.ts` | The ten tables |
+| `src/db/client.ts` | Database connection (Neon HTTP driver for Neon, `pg` for other Postgres) |
+| `drizzle/` | Generated SQL migrations |
+| `src/lib/master-cv-schema.ts` | The master CV format: JSON Resume plus ids, skill tags, short wording and priority on every bullet |
+| `src/lib/skill-aliases.ts` | Starter alias list (no personal data) |
+| `scripts/import-master-cv.ts` | Validates a master CV file and saves it as a new version |
+| `scripts/seed-aliases.ts` | Loads the alias list into the database |
+| `src/app/page.tsx` | Home page with the master CV counts |
 
 ## Goals
 
@@ -248,7 +270,7 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 | Phase | Scope |
 | --- | --- |
 | 0. Repo and design | Done: repo created, README with the architecture and the ATS plan |
-| 1. Foundation | Next.js app, Neon project, the ten tables, master CV imported with ids and skill tags on every bullet, the starter alias list |
+| 1. Foundation | Code done: Next.js app, the ten tables, master CV import with ids and skill tags on every bullet, the starter alias list. Left: create the Neon project and run the import |
 | 2. Editor and one template | Editor with live A4 preview, one FlowCV-quality template built to the layout rules, PDF download with page check, trim order and parse check |
 | 3. Queue and review screen | Jobs table, paste-an-ad, saved versions per job, review screen that highlights rewordings and shows the score with found and not-found terms |
 | 4. MCP server and Claude tailoring | The fourteen tools, OAuth for the owner only, the two-round score loop, first CVs and letters from pasted jobs |
@@ -259,12 +281,10 @@ Everything is expected to fit free tiers (Rs 0 a month). The one thing to watch 
 ## Open decisions
 
 - **Which jobs get a tailored CV:** only jobs tapped *Make CV*, every liked alert, or only Pigeon's strong fits.
-- **Master CV source:** which file to import first (for example a FlowCV export or a current PDF).
 - **Auto-queue from Nosy Pigeon:** whether the bot queues strong fits on its own.
 - **Repo visibility:** the repo is public now; keep it public or make it private.
 - **Stopping score:** the score at which Claude stops improving a CV (suggested 75, with the two-round cap either way).
 - **Template style:** every template single-column, or also one two-column template marked as riskier for email-only jobs.
-- **Alias list:** start from a hand-made list of about 150 DevOps, cloud and web terms, or let Claude propose pairs for approval from the first job.
 - **Where the score shows:** review screen only, or also on the Loft card and the Telegram ping.
 - **Weak fits:** below 50, still make the CV, or skip it and only report it.
 - **Word export:** add DOCX beside PDF for portals that ask for Word.
