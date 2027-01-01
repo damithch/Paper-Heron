@@ -59,6 +59,12 @@ export const jobs = pgTable("jobs", {
   org: text("org"),
   link: text("link"),
   adText: text("ad_text"),
+  /** Where ad_text came from: loft (sent with the job), fetched (read from the job link), pasted or claude. */
+  adSource: text("ad_source"),
+  /** True when the job came without a usable description and reading the link failed too. */
+  needsDescription: boolean("needs_description").notNull().default(false),
+  /** Why the last read of the job link failed, in plain words (cleared on success). */
+  adFetchNote: text("ad_fetch_note"),
   source: text("source").notNull().default("pasted"),
   pigeonFit: real("pigeon_fit"),
   status: jobStatus("status").notNull().default("queued"),
@@ -152,6 +158,31 @@ export const cvScores = pgTable("cv_scores", {
   warnings: jsonb("warnings"),
   createdAt: createdAt(),
 });
+
+/**
+ * Skills a job asked for that the master CV couldn't back when the CV was scored: one row per job
+ * and skill, replaced each time that job is scored, so counts never double. Whether a gap is still
+ * open is worked out when read, against the newest master CV.
+ */
+export const skillGaps = pgTable(
+  "skill_gaps",
+  {
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    /** Canonical skill (lower case) when known, else the ad's phrase in lower case. */
+    skillKey: text("skill_key").notNull(),
+    skill: text("skill").notNull(),
+    phrases: jsonb("phrases").$type<string[]>().notNull(),
+    importance: termImportance("importance").notNull(),
+    /** gap: nothing backs it. related_only: only a related skill does. */
+    evidence: text("evidence").notNull(),
+    cvId: uuid("cv_id").references(() => tailoredCvs.id, { onDelete: "set null" }),
+    masterVersion: integer("master_version"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.jobId, t.skillKey] })],
+);
 
 /**
  * OAuth for the MCP server (Phase 3). Claude registers itself as a client, the owner approves it

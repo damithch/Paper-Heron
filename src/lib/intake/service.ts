@@ -9,6 +9,7 @@ import { pdfFileName } from "@/lib/cv-format";
 import { scoreLabel } from "@/lib/dashboard";
 import { getLatestMasterCv } from "@/lib/master-cv-store";
 import { letterPdf, renderTailored } from "@/lib/tailor/service";
+import { usable } from "@/lib/jobs/describe";
 import type { IntakeBody } from "./validate";
 
 /** New Loft jobs accepted per rolling hour, so a runaway caller can't flood the queue. */
@@ -64,6 +65,7 @@ export async function intakeJob(body: IntakeBody): Promise<{ job: Job; created: 
       org: body.company || null,
       link: body.link || null,
       adText: body.ad_text ?? "",
+      adSource: body.ad_text ? "loft" : null,
       source: "loft",
       pigeonFit: body.pigeon_fit ?? null,
       status: "queued",
@@ -107,6 +109,7 @@ export async function intakeStatus(job: Job, origin: string) {
     status: job.status,
     title: job.title,
     company: job.org,
+    description: usable(job.adText) ? "present" : job.needsDescription ? "needs_description" : "missing",
     queued_at: job.createdAt,
     updated_at: job.updatedAt,
     score: null,

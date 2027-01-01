@@ -15,6 +15,8 @@ export type DashboardJob = {
   link: string | null;
   source: string;
   status: JobStatus;
+  needsDescription: boolean;
+  adFetchNote: string | null;
   createdAt: Date;
   updatedAt: Date;
   cv: { id: string; pages: number | null; trimmed: number; createdAt: Date; versions: number } | null;
@@ -106,6 +108,8 @@ export async function getDashboard(limit = 200): Promise<Dashboard> {
       link: j.link,
       source: j.source,
       status: j.status,
+      needsDescription: j.needsDescription,
+      adFetchNote: j.needsDescription ? j.adFetchNote : null,
       createdAt: j.createdAt,
       updatedAt: j.updatedAt,
       cv: cv

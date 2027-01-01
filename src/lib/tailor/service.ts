@@ -13,6 +13,7 @@ import { cvModel } from "@/templates/heron-classic";
 import { defaultTemplateKey, getTemplate, type RenderOptions } from "@/templates";
 import { buildTailoredCv, tailorInput, type Rewrite, type TailorInput } from "./build";
 import { checkLetter, renderLetter } from "./letter";
+import { gapRows, recordGaps } from "@/lib/skill-gaps";
 import { scoreCv, type ScoreResult } from "./score";
 import { AliasIndex, buildEvidence, starterRows, type AliasRow, type Term } from "./skills";
 
@@ -74,6 +75,7 @@ export async function addJob(input: { title: string; company?: string; link?: st
       adText: input.adText.trim(),
       pigeonFp: input.pigeonFp ?? null,
       source: input.source ?? "pasted",
+      adSource: "pasted",
     })
     .returning();
   await log(input.actor ?? "claude", "job_added", job.id, { title: job.title, org: job.org, source: job.source });
@@ -83,7 +85,17 @@ export async function addJob(input: { title: string; company?: string; link?: st
 export async function listJobs(status: (typeof schema.jobStatus.enumValues)[number] | "all", limit: number) {
   const db = getDb();
   const q = db
-    .select({ id: schema.jobs.id, title: schema.jobs.title, company: schema.jobs.org, link: schema.jobs.link, status: schema.jobs.status, source: schema.jobs.source, queued_at: schema.jobs.createdAt })
+    .select({
+      id: schema.jobs.id,
+      title: schema.jobs.title,
+      company: schema.jobs.org,
+      link: schema.jobs.link,
+      status: schema.jobs.status,
+      source: schema.jobs.source,
+      ad_source: schema.jobs.adSource,
+      needs_description: schema.jobs.needsDescription,
+      queued_at: schema.jobs.createdAt,
+    })
     .from(schema.jobs);
   return (status === "all" ? q : q.where(eq(schema.jobs.status, status))).orderBy(schema.jobs.createdAt).limit(limit);
 }
@@ -238,6 +250,10 @@ export async function scoreTailored(cvId: string) {
       terms: { statuses: result.terms, gaps: result.gaps, unused: result.unused, suggestions: result.suggestions },
       warnings: result.warnings,
     });
+  // The skills gap log: this job's gaps, replaced on every score so counts never double.
+  await recordGaps(job.id, gapRows(job.id, result.terms, aliases, { cvId, masterVersion: row.masterVersion })).catch((err) =>
+    console.error("Recording skill gaps failed", err),
+  );
   await log("claude", "tailored_cv_scored", job.id, { cv_id: cvId, score: result.score, gaps: result.gaps.length });
   return { ...result, parseOk: report.parse.ok };
 }

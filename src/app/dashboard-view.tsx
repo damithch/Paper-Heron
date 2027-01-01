@@ -12,6 +12,13 @@ export type ViewJob = Omit<DashboardJob, "createdAt" | "updatedAt" | "cv" | "let
 };
 
 type Totals = { jobs: number; ready: number; inQueue: number; averageScore: number | null; scored: number };
+export type ViewSkillGaps = {
+  totalOpen: number;
+  closed: number;
+  jobsLogged: number;
+  gaps: { skill: string; key: string; jobs: number; mustHave: number; relatedOnly: boolean; latest: { title: string; company: string | null }[] }[];
+} | null;
+
 type Master = { version: number; savedAt: string; projects: number | null; bullets: number | null; drafts: number | null } | null;
 
 type Filter = "all" | "ready" | "queue" | "approved" | "closed";
@@ -41,7 +48,7 @@ const SCORE_TONE: Record<ScoreLabel, { ring: string; text: string; soft: string 
   "Weak fit, you decide": { ring: "stroke-rose-500", text: "text-rose-700 dark:text-rose-400", soft: "bg-rose-500" },
 };
 
-export function DashboardView({ jobs, totals, master }: { jobs: ViewJob[]; totals: Totals; master: Master }) {
+export function DashboardView({ jobs, totals, master, skillGaps }: { jobs: ViewJob[]; totals: Totals; master: Master; skillGaps: ViewSkillGaps }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("newest");
   const [query, setQuery] = useState("");
@@ -89,6 +96,8 @@ export function DashboardView({ jobs, totals, master }: { jobs: ViewJob[]; total
           }
         />
       </section>
+
+      {skillGaps && <SkillGapsPanel data={skillGaps} />}
 
       <section aria-labelledby="jobs-heading" className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -180,6 +189,14 @@ function JobCard({ job }: { job: ViewJob }) {
               {st.text}
             </span>
             {job.score && <span className={`text-xs font-medium ${SCORE_TONE[job.score.label].text}`}>{job.score.label}</span>}
+            {job.needsDescription && (
+              <span
+                title={job.adFetchNote ?? undefined}
+                className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900"
+              >
+                Needs the ad pasted
+              </span>
+            )}
           </div>
           <h3 className="mt-1.5 truncate text-base font-semibold tracking-tight" title={job.title}>
             {job.title}
@@ -247,6 +264,14 @@ function JobCard({ job }: { job: ViewJob }) {
         ) : (
           <DisabledAction>Cover letter</DisabledAction>
         )}
+        {job.cv && (
+          <Link
+            href={`/apply/${job.id}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Apply kit
+          </Link>
+        )}
         {job.link && (
           <a
             href={job.link}
@@ -261,6 +286,66 @@ function JobCard({ job }: { job: ViewJob }) {
         )}
       </div>
     </li>
+  );
+}
+
+function SkillGapsPanel({ data }: { data: NonNullable<ViewSkillGaps> }) {
+  const top = data.gaps.slice(0, 12);
+  const rest = data.gaps.slice(12);
+  const max = Math.max(1, ...data.gaps.map((g) => g.jobs));
+  const Row = ({ g }: { g: NonNullable<ViewSkillGaps>["gaps"][number] }) => (
+    <li className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="truncate font-medium" title={g.latest.map((l) => [l.title, l.company].filter(Boolean).join(" at ")).join("; ")}>
+          {g.skill}
+          {g.relatedOnly && <span className="ml-1.5 text-xs font-normal text-stone-500 dark:text-zinc-500">(related skill only)</span>}
+        </span>
+        <span className="shrink-0 text-xs tabular-nums text-stone-500 dark:text-zinc-500">
+          {g.jobs} job{g.jobs === 1 ? "" : "s"}
+          {g.mustHave ? ` · ${g.mustHave} must-have` : ""}
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100 dark:bg-zinc-800" aria-hidden="true">
+        <div className={`h-full rounded-full ${g.mustHave ? "bg-amber-500" : "bg-stone-400 dark:bg-zinc-500"}`} style={{ width: `${(g.jobs / max) * 100}%` }} />
+      </div>
+    </li>
+  );
+  return (
+    <section aria-labelledby="gaps-heading" className="flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+        <h2 id="gaps-heading" className="text-lg font-semibold tracking-tight">
+          Skills to build
+        </h2>
+        <p className="text-xs text-stone-500 dark:text-zinc-500">
+          {data.totalOpen} open across {data.jobsLogged} scored job{data.jobsLogged === 1 ? "" : "s"}
+          {data.closed ? ` · ${data.closed} closed by your master CV` : ""}
+        </p>
+      </div>
+      {top.length ? (
+        <>
+          <p className="text-sm text-stone-600 dark:text-zinc-400">
+            Skills jobs asked for that your master CV can&apos;t show yet, most asked first. A skill leaves this list once a project or line in the master CV backs it.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {top.map((g) => (
+              <Row key={g.key} g={g} />
+            ))}
+          </ul>
+          {rest.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">Show {rest.length} more</summary>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {rest.map((g) => (
+                  <Row key={g.key} g={g} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-stone-600 dark:text-zinc-400">No open gaps. Scored jobs will list the skills they asked for that your master CV can&apos;t back.</p>
+      )}
+    </section>
   );
 }
 

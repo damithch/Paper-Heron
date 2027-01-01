@@ -5,7 +5,9 @@ import { connection } from "next/server";
 import { hasDatabase } from "@/db/client";
 import { isOwner } from "@/lib/auth/guard";
 import { getDashboard } from "@/lib/dashboard";
+import { listSkillGaps } from "@/lib/skill-gaps";
 import { getStats } from "@/lib/stats";
+import { loadAliases } from "@/lib/tailor/service";
 import { DashboardView, type ViewJob } from "./dashboard-view";
 
 export const metadata = { title: "Dashboard · Paper Heron" };
@@ -83,8 +85,15 @@ async function Content() {
 
   let data: Awaited<ReturnType<typeof getDashboard>>;
   let stats: Awaited<ReturnType<typeof getStats>>;
+  let gaps: Awaited<ReturnType<typeof listSkillGaps>> | null;
   try {
-    [data, stats] = await Promise.all([getDashboard(), getStats()]);
+    [data, stats, gaps] = await Promise.all([
+      getDashboard(),
+      getStats(),
+      loadAliases()
+        .then((a) => listSkillGaps(a, { limit: 30 }))
+        .catch((err) => (console.error("Skill gaps failed", err), null)),
+    ]);
   } catch (err) {
     return (
       <Notice title="Can't read the database">
@@ -107,6 +116,23 @@ async function Content() {
     <DashboardView
       jobs={jobs}
       totals={data.totals}
+      skillGaps={
+        gaps
+          ? {
+              totalOpen: gaps.totalOpen,
+              closed: gaps.closedByMasterCv,
+              jobsLogged: gaps.jobsLogged,
+              gaps: gaps.gaps.map((g) => ({
+                skill: g.skill,
+                key: g.key,
+                jobs: g.jobs,
+                mustHave: g.mustHave,
+                relatedOnly: g.relatedOnly,
+                latest: g.latest.map((l) => ({ title: l.title, company: l.company })),
+              })),
+            }
+          : null
+      }
       master={
         data.master
           ? {

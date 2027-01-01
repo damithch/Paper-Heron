@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
       "/api/cvs/\\[id\\]/pdf",
       "/api/letters/\\[id\\]/pdf",
       "/api/mcp",
+      "/api/intake/jobs",
       "/api/intake/jobs/\\[fp\\]/cv",
       "/api/intake/jobs/\\[fp\\]/cover-letter",
     ].map((route) => [

@@ -3,10 +3,16 @@
  * Server-to-server only, with the shared secret. Idempotent on the Nosy Pigeon fingerprint:
  * 201 when the job is new, 200 with the existing job when that fingerprint was sent before.
  */
+import { after } from "next/server";
 import { appOrigin } from "@/lib/auth/config";
+import { usable } from "@/lib/jobs/describe";
+import { ensureJobDescription } from "@/lib/jobs/ensure";
 import { denyUnlessLoft, json } from "@/lib/intake/http";
 import { intakeJob, intakeStatus, RateLimited } from "@/lib/intake/service";
 import { intakeBody, MAX_BODY_BYTES } from "@/lib/intake/validate";
+
+// Room for reading a missing description from the job link after the response is sent.
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const denied = denyUnlessLoft(request);
@@ -36,6 +42,13 @@ export async function POST(request: Request) {
 
   try {
     const { job, created } = await intakeJob(parsed.data);
+    // No usable description: read it from the link after answering Loft (plain page, then the
+    // headless browser). If that fails the job is flagged needs_description for the owner.
+    if (!usable(job.adText) && (created || !job.adFetchNote)) {
+      after(() =>
+        ensureJobDescription(job.id).catch((err) => console.error("Reading the job description failed", err)),
+      );
+    }
     return json({ created, ...(await intakeStatus(job, appOrigin(request))) }, created ? 201 : 200);
   } catch (err) {
     if (err instanceof RateLimited) {

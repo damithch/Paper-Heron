@@ -15,6 +15,13 @@
       "when": 1798781310811,
       "tag": "0001_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798806982146,
+      "tag": "0002_job_fetch_skill_gaps",
+      "breakpoints": true
     }
   ]
 }
