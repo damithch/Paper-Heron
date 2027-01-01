@@ -258,14 +258,22 @@ export async function saveLetter(jobId: string, body: string) {
   const check = checkLetter(body, { master, aliases, evidence, terms, adText: job.adText ?? "", company: job.org });
   if (check.errors.length) return { ok: false as const, errors: check.errors, warnings: check.warnings };
   const cv = await latestCv(jobId);
-  const headerDoc = cv ? (await tailoredDoc(cv.id)).doc : master;
-  const rendered = await renderLetter(headerDoc, body, { company: job.org });
-  if (rendered.pages > 1) return { ok: false as const, errors: [`The letter runs to ${rendered.pages} pages; it must fit on one. Cut it down.`], warnings: check.warnings };
+  const headerDoc = cv ? (await tailoredDoc(cv.id).catch(() => null))?.doc ?? master : master;
+  // The one-page check needs Chromium. If printing fails, the letter is still saved (its text
+  // has passed every other rule) and the failure is reported, so a PDF problem never loses it.
+  const warnings = [...check.warnings];
+  try {
+    const rendered = await renderLetter(headerDoc, body, { company: job.org });
+    if (rendered.pages > 1) return { ok: false as const, errors: [`The letter runs to ${rendered.pages} pages; it must fit on one. Cut it down.`], warnings };
+  } catch (err) {
+    console.error("Letter PDF check failed", err);
+    warnings.push(`The letter is saved, but its PDF couldn't be printed to check the one-page limit (${err instanceof Error ? err.message.split("\n")[0] : String(err)}).`);
+  }
   const db = getDb();
   const [row] = await db.insert(schema.coverLetters).values({ jobId, body: body.trim(), state: "draft" }).returning({ id: schema.coverLetters.id });
   await db.update(schema.coverLetters).set({ pdfPath: `/api/letters/${row.id}/pdf` }).where(eq(schema.coverLetters.id, row.id));
-  await log("claude", "cover_letter_saved", jobId, { letter_id: row.id, warnings: check.warnings });
-  return { ok: true as const, letterId: row.id, fileName: rendered.fileName, warnings: check.warnings };
+  await log("claude", "cover_letter_saved", jobId, { letter_id: row.id, warnings });
+  return { ok: true as const, letterId: row.id, fileName: pdfFileName(master.basics.name, job.org ?? undefined, "Cover_Letter"), warnings };
 }
 
 export async function letterPdf(letterId: string) {
